@@ -1,0 +1,76 @@
+# FLUX — Architecture & Security Specification (Phase 01 Baseline)
+
+**Status:** Phase 01 Baseline  
+**Architecture Direction:** Multi-tenant, event-driven IoT infrastructure at ₹0/month initial budget.
+
+---
+
+## 1. Repository Mapping
+
+The repository uses a lightweight monorepo structure ready for incremental phase delivery:
+
+| Path | Purpose | Phase |
+|---|---|---|
+| `apps/web/` | Next.js App Router web app (TypeScript, Tailwind, Supabase SSR) | 01+ |
+| `apps/web/public/brand/` | Supplied FLUX SVG/PNG logos, favicons, and `brand-tokens.css` | 01 |
+| `supabase/migrations/` | Versioned PostgreSQL schema & RLS migrations | 01+ |
+| `supabase/tests/` | SQL-level RLS isolation & role escalation verification scripts | 01+ |
+| `supabase/functions/` | Reserved for Edge Functions (`ingest-telemetry`, `send-command`, etc.) | 02+ |
+| `firmware/esp32/` | Reserved for reference ESP32 TLS/MQTT firmware | 02+ |
+| `tools/device-simulator/` | Reserved for virtual device simulator | 05 |
+| `tools/mqtt-poc/` | Isolated Phase 01 EMQX Serverless TLS/ACL/webhook/revocation POC scripts | 01 |
+| `docs/` | Canonical PRD, Phase specs, Design System, Architecture, Setup & Reports | 01+ |
+
+*Note: Original root files (`FLUX-PRD.md`, `FLUX-Phase-01.md`, `FLUX-Logo-Pack/`) are preserved alongside their canonical `docs/` and `apps/web/public/brand/` mappings.*
+
+---
+
+## 2. Phase 01 System Architecture
+
+```mermaid
+flowchart LR
+  User["User Browser (360px+ Responsive UI)"] -->|HTTPS / SSR Cookies| Next["Next.js App Router (apps/web)"]
+  Next -->|"@supabase/ssr + Publishable Key"| SupaAuth["Supabase Auth"]
+  Next -->|"Authenticated RLS Queries"| SupaDB[("PostgreSQL + Row Level Security")]
+  POC["tools/mqtt-poc (Isolated Test Only)"] -.->|"MQTT over TLS 1.2/1.3 (Pending External Config)"| EMQX["EMQX Cloud Serverless ($0 Limit)"]
+```
+
+### Key Architectural Decisions
+1. **Server-Side Session Verification**: Next.js middleware refreshes Supabase SSR session cookies, and Server Components / Route Handlers always verify user identity with `supabase.auth.getUser()` rather than trusting unverified cookie claims.
+2. **Fail-Safe Environment Handling**: If `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are missing, public routes (`/`, `/docs`) continue rendering cleanly, while auth/workspace routes fail closed with a safe, actionable configuration message and never expose stack traces or keys.
+3. **Database-First Multi-Tenancy**:
+   - `profiles`, `projects`, `project_members` enforce strict tenant boundaries at the PostgreSQL layer.
+   - `projects` creation atomically assigns the creator as `owner` in `project_members` via an `AFTER INSERT` security-definer trigger (`handle_new_project`), preventing partial states or forged owner records.
+   - Non-recursive `SECURITY DEFINER` membership helper functions (`is_project_member`, `is_project_owner`) with locked `search_path = public` prevent infinite RLS recursion while denying anonymous access and cross-user reads/writes.
+   - Direct client mutations on `project_members` are denied in Phase 01 to prevent role escalation until editor/viewer workflows are explicitly implemented and tested in a future phase.
+
+---
+
+## 3. Authentication & Onboarding Policy
+
+- **Initial Operating Mode**: Invite-only onboarding.
+  - At the Supabase Auth layer, disable public self-signup (`Enable sign ups = OFF`) and invite beta users via Supabase Auth Admin / Dashboard invitations, **or** configure `FLUX_INVITE_CODE` on the Next.js server so `/signup` requires a valid server-side invite code before calling `auth.signUp`.
+  - `/auth/callback` handles email verification, invite links, and password recovery code exchange (`exchangeCodeForSession`) with strict relative-path sanitization on `next`.
+  - Future public signup transition requires: CAPTCHA/bot protection, custom SMTP delivery, per-user/global quotas, and verified abuse guardrails.
+
+---
+
+## 4. Provider Free-Tier Reference & Zero-Spend Constraints
+
+| Provider | Free Tier Baseline (Researched 2026) | Guardrails & Notes |
+|---|---|---|
+| **Supabase Free** | 500 MB DB, 500k Edge Function invocations/mo, 50k MAU, 1 GB storage, 5 GB egress | Projects pause after 7 days of inactivity; default built-in auth SMTP is strictly rate-limited (configure custom SMTP before scaling); no PITR backups on Free. |
+| **EMQX Cloud Serverless** | 1M session minutes/mo, 1 GB traffic/mo, 1M rule actions/mo, max 1,000 concurrent connections | Configure a strict `$0` spend limit so deployment pauses instead of billing. Built-in Authn/ACL supports up to 2,000 entries. Max 4 rules / 2-4 actions on Serverless. |
+| **Vercel Hobby** | Non-commercial testing/hobby deployments only | Commercial deployment is prohibited on Hobby; switch to eligible plan/host before commercial launch. |
+
+---
+
+## 5. Isolated MQTT Proof of Concept (Phase 01 Scope)
+
+Before Phase 02 device provisioning begins, `tools/mqtt-poc/` validates EMQX Cloud Serverless security assumptions on isolated test topics (`flux/poc/{device_id}/telemetry`, `flux/poc/{device_id}/commands`) with **no production persistence**:
+1. TLS 1.2/1.3 connection with CA verification (`rejectUnauthorized: true`).
+2. Unique per-device username/password authentication (anonymous disabled).
+3. Username-bound deny-by-default ACLs preventing cross-device publish/subscribe and wildcard abuse.
+4. Authenticated HTTP forwarding rule payload inspection (trusted broker clientid/username metadata, not trusting payload IDs).
+5. Server-side REST API publish to device command topic.
+6. Credential revocation verification, including behavior of an already-connected client session.

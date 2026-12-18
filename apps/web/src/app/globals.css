@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  --flux-background: #FAFAFA;
+  --flux-surface: #FFFFFF;
+  --flux-elevated: #F4F4F5;
+  --flux-border: #D4D4D8;
+  --flux-foreground: #09090B;
+  --flux-secondary: #52525B;
+  --flux-muted: #52525B;
+  --flux-brand: #FF6326;
+  --flux-accent-text: #A6380C;
+  --flux-brand-foreground: #09090B;
+  --flux-accent: #FFB84D;
+  --flux-success: #166534;
+  --flux-warning: #854D0E;
+  --flux-destructive: #B91C1C;
+  --flux-grid-line: rgba(9, 9, 11, 0.055);
+  --flux-dot: rgba(9, 9, 11, 0.14);
+}
+
+.dark,
+[data-theme="dark"] {
+  --flux-background: #09090B;
+  --flux-surface: #141416;
+  --flux-elevated: #18181B;
+  --flux-border: #27272A;
+  --flux-foreground: #FAFAFA;
+  --flux-secondary: #A1A1AA;
+  --flux-muted: #71717A;
+  --flux-brand: #FF6326;
+  --flux-accent-text: #FF9B70;
+  --flux-brand-foreground: #09090B;
+  --flux-accent: #FFB84D;
+  --flux-success: #22C55E;
+  --flux-warning: #EAB308;
+  --flux-destructive: #EF4444;
+  --flux-grid-line: rgba(250, 250, 250, 0.045);
+  --flux-dot: rgba(250, 250, 250, 0.13);
+}
+
+@theme inline {
+  --color-background: var(--flux-background);
+  --color-surface: var(--flux-surface);
+  --color-elevated: var(--flux-elevated);
+  --color-border: var(--flux-border);
+  --color-foreground: var(--flux-foreground);
+  --color-secondary: var(--flux-secondary);
+  --color-muted: var(--flux-muted);
+  --color-brand: var(--flux-brand);
+  --color-accent-text: var(--flux-accent-text);
+  --color-brand-foreground: var(--flux-brand-foreground);
+  --color-accent: var(--flux-accent);
+  --color-success: var(--flux-success);
+  --color-warning: var(--flux-warning);
+  --color-destructive: var(--flux-destructive);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Space Grotesk", var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  * {
+    border-color: var(--flux-border);
+  }
+
+  html {
+    background-color: var(--flux-background);
+    color: var(--flux-foreground);
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--flux-background);
+    color: var(--flux-foreground);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--flux-brand);
+    outline-offset: 2px;
+  }
+}
+
+.blueprint-grid {
+  background-image:
+    linear-gradient(to right, var(--flux-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--flux-grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.blueprint-dots {
+  background-image: radial-gradient(var(--flux-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@keyframes flux-packet-travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes flux-pulse-ring {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.flux-packet {
+  animation: flux-packet-travel 3.2s linear infinite;
+}
+
+.flux-packet-delay-1 {
+  animation-delay: 0.8s;
+}
+
+.flux-packet-delay-2 {
+  animation-delay: 1.6s;
+}
+
+.flux-pulse {
+  animation: flux-pulse-ring 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .flux-packet,
+  .flux-pulse {
+    animation: none !important;
+  }
+
+  .flux-motion-only {
+    display: none !important;
+  }
+}

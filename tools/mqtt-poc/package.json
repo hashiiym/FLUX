@@ -1,0 +1,13 @@
+{
+  "name": "flux-mqtt-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Phase 01 isolated EMQX Cloud Serverless TLS, ACL, REST publish, and revocation verification script",
+  "scripts": {
+    "verify": "node verify-mqtt-poc.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.1"
+  }
+}

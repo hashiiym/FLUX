@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+apps/web/node_modules/
+tools/mqtt-poc/node_modules/
+
+# Next.js / Build
+.next/
+apps/web/.next/
+apps/web/out/
+dist/
+build/
+
+# Environment & Secrets (NEVER commit real secrets)
+.env
+.env.local
+.env.*.local
+apps/web/.env
+apps/web/.env.local
+apps/web/.env.*.local
+tools/mqtt-poc/.env
+*.pem
+*.key
+
+# Testing & Reports
+playwright-report/
+apps/web/playwright-report/
+test-results/
+apps/web/test-results/
+coverage/
+apps/web/coverage/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
