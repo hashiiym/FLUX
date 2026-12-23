@@ -183,18 +183,20 @@ Every relationship requires tenant-safe authorization and integrity constraints,
 
 CRUD may use authenticated Supabase under RLS; privileged actions must be server-side. Avoid duplicate APIs with no value.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET/POST | /api/v1/projects | List/create |
-| GET/PATCH/DELETE | /api/v1/projects/:id | Read/update/delete |
-| POST | /api/v1/projects/:id/devices | Register pending device |
-| GET | /api/v1/devices/:id | Device detail |
-| POST | /api/v1/devices/:id/datastreams | Configure channel |
-| GET | /api/v1/devices/:id/telemetry | Bounded history |
-| GET | /api/v1/devices/:id/state | Latest state |
-| POST | /api/v1/devices/:id/commands | Authorize/publish command |
-| GET | /api/v1/commands/:id | Command status |
-| POST/PATCH | /api/v1/dashboards[/:id] | Create/save |
+| Method | Endpoint | Purpose | Phase |
+|---|---|---|---|
+| GET/POST | /api/v1/projects | List/create projects | 01 |
+| GET/PATCH/DELETE | /api/v1/projects/:id | Read/update/delete project | 01 |
+| GET/POST | /api/v1/projects/:id/devices | List/register pending devices | 02 |
+| GET/PATCH/DELETE | /api/v1/projects/:id/devices/:deviceId | Device detail, settings, archive/revoke, delete | 02 |
+| POST | /api/v1/projects/:id/devices/:deviceId/rotate | Rotate credentials & set pending | 02 |
+| POST | /api/v1/projects/:id/devices/:deviceId/verify | Live MQTTS credential/ACL verification | 02 |
+| GET/POST | /api/v1/projects/:id/devices/:deviceId/datastreams | List/create typed channels | 02 |
+| PATCH/DELETE | /api/v1/projects/:id/devices/:deviceId/datastreams/:datastreamId | Update/toggle/delete channel | 02 |
+| GET | /api/v1/devices/:id/state | Latest state, diagnostics & connectivity | 02 |
+| POST | /api/v1/devices/:id/commands | Authorize/publish command | 03+ |
+| GET | /api/v1/commands/:id | Command status | 03+ |
+| POST/PATCH | /api/v1/dashboards[/:id] | Create/save dashboards | 04+ |
 
 Internal authenticated functions: ingest-telemetry, ingest-status, ingest-ack, ingest-log, send-command. Error responses expose safe machine codes and user-facing messages, e.g. `{"success":false,"error":{"code":"DEVICE_OFFLINE","message":"The target device is offline."}}`. Use appropriate 400/401/403/404/409/429/500/503 responses. No credential leaks or unauthorized resource existence disclosure.
 

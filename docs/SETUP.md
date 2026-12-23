@@ -39,20 +39,22 @@ This guide covers local development, Supabase database setup, invite-only Auth c
 
 ## 3. Supabase Database Migrations & RLS Verification
 
-1. Apply `supabase/migrations/20261218000001_phase01_core.sql` in **Supabase Dashboard → SQL Editor** (or via `supabase db push`).
+1. Apply `supabase/migrations/20261218000001_phase01_core.sql`, `supabase/migrations/20261223000002_phase02_iot_core.sql`, and `supabase/migrations/20261223000003_phase02_service_grants.sql` via `supabase db push` or SQL Editor.
 2. Confirm Row Level Security (`RLS`) is **enabled** on:
-   - `public.profiles`
-   - `public.projects`
-   - `public.project_members`
-3. Verify SQL-level RLS isolation by running `supabase/tests/rls_verification.sql` in SQL Editor (executes inside `BEGIN ... ROLLBACK;`).
-4. Run the automated live Supabase verifier:
+   - Phase 01: `public.profiles`, `public.projects`, `public.project_members`
+   - Phase 02: `public.devices`, `public.datastreams`, `public.telemetry`, `public.device_state`, `public.usage_daily`
+3. Verify SQL-level RLS isolation by running `supabase/tests/rls_verification.sql` and `supabase/tests/rls_verification_phase02.sql` (both execute inside `BEGIN ... ROLLBACK;`).
+4. Run the automated live Supabase verifiers:
    ```bash
    # Anonymous denial & Auth settings check:
    node --env-file=apps/web/.env.local tools/supabase-verify/verify-rls.mjs
 
-   # Full two-user live cross-tenant isolation check (after filling tools/supabase-verify/.env):
+   # Phase 01 two-user cross-tenant check:
    cp tools/supabase-verify/.env.example tools/supabase-verify/.env
    node --env-file=tools/supabase-verify/.env tools/supabase-verify/verify-rls.mjs
+
+   # Phase 02 two-user device/datastream/ingestion/Realtime check:
+   node --env-file=tools/.env tools/supabase-verify/verify-phase02.mjs
    ```
 
 ---
@@ -126,7 +128,59 @@ node --env-file=tools/mqtt-poc/.env tools/mqtt-poc/verify-mqtt-poc.mjs --test-we
 
 ---
 
-## 6. Web Verification Commands
+## 6. Phase 02 Production Edge Functions & EMQX Rules
+
+### A. Deploy `ingest-telemetry` and `ingest-status`
+`poc-emqx-webhook` remains intact for Phase 01 regression testing. Deploy the Phase 02 production ingestion functions using the existing `FLUX_EMQX_WEBHOOK_SECRET` secret:
+```bash
+npx supabase functions deploy ingest-telemetry --no-verify-jwt
+npx supabase functions deploy ingest-status --no-verify-jwt
+```
+
+### B. Configure EMQX Cloud Console Data Integration Rules (Manual Console Action)
+Note: EMQX Serverless Free supports up to 4 rules. Add two rules reusing your verified HTTP Server Connector (base URL `https://moqgxqtnbjxplapkuwxl.supabase.co/functions/v1` with `Authorization: Bearer <FLUX_EMQX_WEBHOOK_SECRET>`):
+
+1. **Rule 1 — Telemetry (`flux_v1_ingest_telemetry`):**
+   - **Rule SQL:**
+     ```sql
+     SELECT
+       clientid,
+       username,
+       topic,
+       payload
+     FROM
+       "flux/v1/devices/+/telemetry"
+     ```
+   - **Action URL Path / Endpoint:** `/ingest-telemetry` (full URL: `https://moqgxqtnbjxplapkuwxl.supabase.co/functions/v1/ingest-telemetry`)
+   - **Request Body Template:**
+     ```json
+     {
+       "clientid": "${clientid}",
+       "username": "${username}",
+       "topic": "${topic}",
+       "payload": ${payload}
+     }
+     ```
+2. **Rule 2 — Connectivity / LWT Status (`flux_v1_ingest_status`):**
+   - **Rule SQL:**
+     ```sql
+     SELECT
+       clientid,
+       username,
+       topic,
+       payload
+     FROM
+       "flux/v1/devices/+/status"
+     ```
+   - **Action URL Path / Endpoint:** `/ingest-status` (full URL: `https://moqgxqtnbjxplapkuwxl.supabase.co/functions/v1/ingest-status`)
+   - **Request Body Template:** same JSON wrapper as Telemetry above.
+
+### C. ESP32 Reference Firmware
+See `firmware/esp32/README.md` for library prerequisites, TLS Root CA setup, NTP UTC sync, and physical hardware verification instructions.
+
+---
+
+## 7. Web Verification Commands
 
 From `apps/web/`:
 ```bash
