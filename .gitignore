@@ -20,6 +20,7 @@ apps/web/.env.*.local
 tools/.env
 tools/*/.env
 firmware/esp32/secrets.h
+firmware/esp32/*/secrets.h
 *.pem
 *.key
 

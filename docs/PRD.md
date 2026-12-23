@@ -242,7 +242,7 @@ Five continuous devices at 60s generate 216,000 telemetry batches and connection
 
 ## 14. Firmware and demo
 
-ESP32 reference firmware uses non-blocking sampling, Wi-Fi/MQTT reconnection, TLS trust validation, status/Last Will, periodic batched telemetry, command subscriptions, expiry and duplicate protection, ACK and serial diagnostics. Use low-voltage LED and DHT11/DHT22 or existing sensor; virtual device has independent credentials. First demonstration: create FLUX Lab, register ESP32, configure temperature/humidity/LED channels, publish readings, chart history, toggle LED, verify ACK, disconnect and verify stale/offline. Integrate TetraGuard later as a real-world monitoring candidate, without relying on FLUX for critical local alarms. SDK functions such as begin, loop, publishBatch, onCommand and log are future proposals only.
+ESP32 reference firmware uses non-blocking sampling, Wi-Fi/MQTT reconnection, TLS trust validation, status/Last Will, periodic batched telemetry, command subscriptions, expiry and duplicate protection, ACK and serial diagnostics. Use low-voltage LED and DHT11/DHT22 or existing sensor; virtual device has independent credentials. First demonstration: create FLUX Lab, register ESP32, configure temperature/humidity/LED channels, publish readings, chart history, toggle LED, verify ACK, disconnect and verify stale/offline. Integrate TetraGuard later as a real-world monitoring candidate, without relying on FLUX for critical local alarms. SDK functions such as begin, loop, publishBatch, onCommand and log belong to future **FLUX Arduino SDK development** and **official Arduino Library Manager submission** milestones (Phase 05); do not implement the SDK prematurely in Phase 02.
 
 ## 15. Roadmap and phase exit gates
 
@@ -252,7 +252,7 @@ ESP32 reference firmware uses non-blocking sampling, Wi-Fi/MQTT reconnection, TL
 | 02 IoT core | Devices, channels, ACL/provisioning, ingestion, latest values; one real device sends authenticated data |
 | 03 Monitoring/control | Live widgets, bounded charts, command/ACK lifecycle; physical LED confirms command and failures handled |
 | 04 Dashboard Studio | Custom layouts, bindings, history, CSV; saved dashboards survive refresh and mobile layout works |
-| 05 Developer tools | Simulator, reference firmware, console, optional SDK; reproducible onboarding and protocol tests |
+| 05 Developer tools | Simulator, reference firmware, console, FLUX Arduino SDK development & official Arduino Library Manager submission; reproducible onboarding and protocol tests |
 | 06 Automation/intelligence | Rules, schedules, alerts and local safety integration; explicit budget/security evaluation |
 | 07 Public release | Capacity, public auth, abuse controls, privacy, audits and hosting eligibility; no premature public launch |
 

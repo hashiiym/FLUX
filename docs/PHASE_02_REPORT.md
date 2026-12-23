@@ -10,7 +10,7 @@
 ## 1. Completed Functionality (Phase 02A – 02F)
 
 ### 1.1 Database Foundation (`Phase 02A`)
-- Applied `supabase/migrations/20261223000002_phase02_iot_core.sql` and `supabase/migrations/20261223000003_phase02_service_grants.sql` to `moqgxqtnbjxplapkuwxl`:
+- Applied `supabase/migrations/20261223000002_phase02_iot_core.sql`, `20261223000003_phase02_service_grants.sql`, and `20261223000004_phase02_retention_schedule.sql` to `moqgxqtnbjxplapkuwxl`:
   - Tables: `public.devices`, `public.datastreams`, `public.telemetry`, `public.device_state`, `public.usage_daily`.
   - Helper functions: `is_device_member(uuid)`, `is_device_owner(uuid)`.
   - Advisory-locked integrity & capacity triggers:
@@ -18,7 +18,7 @@
     - Forces new devices to start `pending`, keeps `project_id`/`mqtt_username`/`created_by` immutable, restricts `last_seen_at`/`last_status`/`last_telemetry_at` updates to `service_role`, and requires `credential_version` rotation to leave `revoked`.
     - Enforces maximum **16 datastreams per device** and unique `(device_id, channel_key)`.
   - `UNIQUE (device_id, message_id)` idempotency and monotonic `device_state` updates inside `ingest_telemetry_batch` / `ingest_device_status` (`service_role` only).
-  - 7-day retention pruning function `prune_expired_telemetry(7)` and `supabase_realtime` publication enabled for `devices` and `device_state`.
+  - 7-day retention pruning function `prune_expired_telemetry(7)` scheduled daily via `pg_cron` (`flux_prune_expired_telemetry_daily`, `15 3 * * *` UTC) and `supabase_realtime` publication enabled for `devices` and `device_state`.
   - Strict RLS enabled on all 5 tables; zero direct browser writes to `telemetry`, `device_state`, or `usage_daily`.
 
 ### 1.2 Device Manager & Provisioning (`Phase 02B`)
@@ -46,8 +46,9 @@
 - Displays live datastream cards, connectivity state (`Pending`, `Online`, `Stale`, `Offline`, `Revoked`, `Archived`), last-seen timestamps, private tenant-authorized Supabase Realtime (`postgres_changes` on `device_state` + `devices`) with bounded polling fallback, and basic ingestion diagnostics.
 
 ### 1.6 ESP32 Reference Firmware (`Phase 02F`)
-- Created `firmware/esp32/README.md`, `firmware/esp32/secrets.example.h`, `firmware/esp32/synthetic/flux_esp32_synthetic.ino`, and `firmware/esp32/dht/flux_esp32_dht.ino`.
-- Includes Wi-Fi setup, `WiFiClientSecure` CA trust validation, NTP UTC sync, per-boot unique `message_id`, LWT `offline` / connect `online` status messages, exponential backoff with jitter, and physical hardware verification steps.
+- Created Arduino IDE-compatible sketch folder `firmware/esp32/flux_esp32_synthetic/` (`flux_esp32_synthetic.ino` + `secrets.example.h`, plus gitignored `secrets.h`) alongside `firmware/esp32/README.md`, `firmware/esp32/secrets.example.h`, `firmware/esp32/synthetic/flux_esp32_synthetic.ino`, and `firmware/esp32/dht/flux_esp32_dht.ino`.
+- Includes Wi-Fi setup, `WiFiClientSecure` CA trust validation (verified `DigiCert Global Root CA`), NTP UTC sync, per-boot unique `message_id`, LWT `offline` / connect `online` status messages, exponential backoff with jitter, and physical hardware verification steps.
+- Recorded **FLUX Arduino SDK development** and **official Arduino Library Manager submission** as Phase 05 roadmap milestones in `docs/PRD.md` (not implemented in Phase 02).
 
 ---
 
@@ -60,7 +61,8 @@
 | ESLint | `npm --prefix apps/web run lint` | **PASS** | `eslint .` exited `0` |
 | Web, Webhook, API & Phase 02 Unit Tests | `npm --prefix apps/web run test` | **PASS** | 9 files, `40/40` tests passed |
 | MQTT POC Assertion Regression Tests | `npm --prefix tools/mqtt-poc test` | **PASS** | `8/8` tests passed |
-| Production Next.js Build | `npm --prefix apps/web run build` | **PASS** | 0 errors; all Phase 02 app/API routes built as dynamic `ƒ` routes |
+| Production Next.js Build | `npm --prefix apps/web run build` | **PASS** | 0 errors; all Phase 02 app/API routes built cleanly (incl. Realtime `setAuth` fix in `device-detail-view.tsx`) |
+| ESP32 Synthetic Firmware Compile Check | `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/esp32/flux_esp32_synthetic` | **PASS** | Exited `0` (`1,023,144` bytes flash / `78%`; `49,352` bytes RAM / `15%`; `esp32:esp32@3.3.12`, `PubSubClient@2.8`, `ArduinoJson@7.4.3`) |
 | Playwright E2E (`1280x800` & `360x800`) | `npm --prefix apps/web run test:e2e -- --workers=1` | **PASS** | `12/12` `ok` across desktop & `360px` mobile |
 
 ### 2.2 Live Cloud & Two-User Verification Checks
@@ -70,10 +72,10 @@
 | Live Two-User Ingestion, Capacity/Bounds, Isolation & Realtime Auth | `node --env-file=tools/.env tools/supabase-verify/verify-phase02.mjs` | **PASS** | Anonymous/direct writes denied; `401` unauth, `403` spoofed & pending, `400` out-of-range & `+30m` clock-skew, `413` oversized, `200` valid, dedup, monotonic state preserved (`29.4` over older `18.0`), `ingest-status` `200`, Realtime delivered `29.9` to User A and `0` events to User B, `0` rows leaked across all 5 tables, clean teardown |
 | Phase 01 Regression: Live EMQX MQTTS + ACL + REST + Webhook | `node --env-file=tools/.env tools/mqtt-poc/verify-mqtt-poc.mjs` | **PASS** | `TLS+Anon=PASS \| Auth=PASS \| Telemetry=PASS \| Command=PASS \| WildcardDeny=PASS(135) \| CrossDeviceSubDeny=PASS(135) \| UnauthCmdPubDeny=PASS(135) \| CrossTelPubDeny=PASS(135) \| REST=PASSED \| Webhook=PASSED` |
 | Phase 01 Regression: Live Supabase Auth & RLS Isolation | `node --env-file=tools/supabase-verify/.env tools/supabase-verify/verify-rls.mjs` | **PASS** | `disable_signup=true`, anon `401`, cross-user `0` rows, owner reassignment `403`, cleanup verified |
+| Live Production Integration (`FLUX Lab` / `ESP32 Lab Node 01`) | Browser + MQTTS + EMQX rules `r-zc6ec5a1-3ff7f1` & `r-zc6ec5a1-3f8119` | **PASS** | Verified `flux_dev_2cad521ac0` TLS (`DigiCert Global Root CA`), `commands` sub, `ack`/`logs`/`telemetry`/`status` pub, `#` & cross-device `135` denials; UI transitioned `pending` → `provisioned`; added `rssi_dbm` (`integer`, `dBm`, `[-120, 0]`); live MQTT publish updated UI via Realtime (`Online \| 27.1 °C \| 58 % \| -52 dBm`) and DB persistence, transitioned `Online` → `Offline`, and confirmed User B `0` rows & `0` Realtime events |
 
-### 2.3 Pending Manual Cloud & Hardware Verification
+### 2.3 Pending Hardware Verification & Production Merge
 | Item | Status | Reason / Required Action |
 |---|---|---|
-| **EMQX Production Forwarding Rules (`flux/v1/...`)** | **PENDING** | EMQX Serverless Deployment API keys return `HTTP 403` on `/api/v5/connectors` & `/rules`. Follow `docs/SETUP.md` §6B in EMQX Cloud Console to add `flux/v1/devices/+/telemetry` → `/ingest-telemetry` and `flux/v1/devices/+/status` → `/ingest-status` rules (max 4 rules on Serverless Free). |
-| **Physical ESP32 Hardware Ingestion Test** | **PENDING** | No physical ESP32 microcontroller is attached to the workstation during this run. Flash `firmware/esp32/synthetic/flux_esp32_synthetic.ino` (or `dht/flux_esp32_dht.ino`) and execute `firmware/esp32/README.md` verification steps before claiming physical hardware completion. |
-| **Production Vercel Deployment (`feat/phase-02-iot-core`)** | **PENDING** | Code remains on `feat/phase-02-iot-core` awaiting owner review and merge to `main` (`https://fluxiot.vercel.app`). Ensure Vercel project env vars include `FLUX_EMQX_WEBHOOK_SECRET` only if added server-side later; web app MQTTS verification requires no extra broker admin secret (`EMQX_HOST` / `EMQX_PORT` default to the deployment broker). |
+| **Physical ESP32 Hardware Ingestion Test** | **PENDING** | No physical ESP32 upload/reading completed yet. Enter Wi-Fi SSID & password in gitignored `firmware/esp32/flux_esp32_synthetic/secrets.h`, flash `flux_esp32_synthetic.ino` via Arduino IDE, and verify live hardware readings arrive from the physical board. *(Note: `flux_esp32_synthetic.ino` publishes synthetic `temperature` + live `rssi_dbm`, distinct from physical DHT sensor telemetry.)* |
+| **Production Vercel Deployment (`feat/phase-02-iot-core`)** | **PENDING** | Code remains on `feat/phase-02-iot-core` until physical ESP32 hardware verification passes before merging to `main` (`https://fluxiot.vercel.app`). |

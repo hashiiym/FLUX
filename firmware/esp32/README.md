@@ -6,14 +6,16 @@ This directory contains production-oriented ESP32 reference sketches for FLUX MQ
 
 | Sketch | Use Case | Required Sensors |
 |---|---|---|
-| `synthetic/flux_esp32_synthetic.ino` | Verify Wi-Fi, TLS, NTP, LWT, and ingestion pipeline on a bare ESP32 | None (publishes synthetic `uptime_s` and `rssi_dbm` or `temperature`) |
+| `flux_esp32_synthetic/flux_esp32_synthetic.ino` | Arduino IDE-ready sketch verifying Wi-Fi, TLS CA trust, NTP, LWT, and ingestion on a bare ESP32 | None (publishes **synthetic** `temperature` waveform + live `rssi_dbm`) |
+| `synthetic/flux_esp32_synthetic.ino` | Reference source copy | None |
 | `dht/flux_esp32_dht.ino` | Physical sensor node reading ambient temperature & humidity | DHT11 or DHT22 on GPIO 4 |
 
-## Required Libraries (Arduino IDE / PlatformIO)
-- `WiFi` & `WiFiClientSecure` (built into ESP32 Arduino core)
-- `PubSubClient` (by Nick O'Leary) — note: set `#define MQTT_MAX_PACKET_SIZE 1024` or call `mqtt.setBufferSize(1024)`
-- `ArduinoJson` (v7+)
-- `DHT sensor library` + `Adafruit Unified Sensor` (for `dht/flux_esp32_dht.ino` only)
+## Required Libraries & Versions (Arduino IDE / CLI)
+- **Board Core:** `esp32:esp32` (`3.3.12` verified; also compatible with `arduino:esp32`)
+- **WiFi / WiFiClientSecure / time:** Built into ESP32 Arduino Core
+- **PubSubClient:** `2.8.0` (by Nick O'Leary) — call `mqtt.setBufferSize(1024)` (already set in sketch)
+- **ArduinoJson:** `7.4.3` (v7.x)
+- **DHT sensor library (`1.4.7`) + Adafruit Unified Sensor (`1.1.15`)**: Required only for `dht/flux_esp32_dht.ino`
 
 ## Security & Protocol Guarantees
 - **TLS Certificate Validation:** Uses `tlsClient.setCACert(FLUX_ROOT_CA_PEM)` (download the EMQX Serverless Root CA certificate from **EMQX Cloud Console → Deployment → Overview**). Never use `setInsecure()` in production.

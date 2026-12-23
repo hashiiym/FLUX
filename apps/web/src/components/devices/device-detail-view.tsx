@@ -169,57 +169,109 @@ export function DeviceDetailView({
       return;
     }
 
-    const channel = supabase
-      .channel(`flux-device-${device.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "device_state",
-          filter: `device_id=eq.${device.id}`,
-        },
-        (payload) => {
-          const row = payload.new as DeviceStateRow | undefined;
-          if (!row?.datastream_id) return;
-          setStates((prev) => {
-            const idx = prev.findIndex((s) => s.datastream_id === row.datastream_id);
-            if (idx === -1) return [...prev, row];
-            const copy = [...prev];
-            copy[idx] = row;
-            return copy;
-          });
-          setNowMs(Date.now());
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "devices",
-          filter: `id=eq.${device.id}`,
-        },
-        (payload) => {
-          const next = payload.new as DeviceRow | undefined;
-          if (next?.id) {
-            setDevice(next);
+    let cancelled = false;
+    let activeChannel: ReturnType<typeof supabase.channel> | null = null;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleDiagnosticsSync = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        void refreshState();
+      }, 400);
+    };
+
+    const {
+      data: { subscription: authSub },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (nextSession?.access_token) {
+        void supabase.realtime.setAuth(nextSession.access_token);
+      }
+    });
+
+    void (async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (cancelled) return;
+
+      if (!session?.access_token) {
+        setRealtimeStatus("polling");
+        return;
+      }
+
+      await supabase.realtime.setAuth(session.access_token);
+      if (cancelled) return;
+
+      const channel = supabase
+        .channel(`flux-device-${device.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "device_state",
+            filter: `device_id=eq.${device.id}`,
+          },
+          (payload) => {
+            const row = payload.new as DeviceStateRow | undefined;
+            if (!row?.datastream_id) return;
+            setStates((prev) => {
+              const idx = prev.findIndex((s) => s.datastream_id === row.datastream_id);
+              if (idx === -1) return [...prev, row];
+              const copy = [...prev];
+              copy[idx] = row;
+              return copy;
+            });
             setNowMs(Date.now());
+            scheduleDiagnosticsSync();
           }
-        }
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          setRealtimeStatus("subscribed");
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          setRealtimeStatus("polling");
-        }
-      });
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "devices",
+            filter: `id=eq.${device.id}`,
+          },
+          (payload) => {
+            const next = payload.new as DeviceRow | undefined;
+            if (next?.id) {
+              setDevice(next);
+              setNowMs(Date.now());
+            }
+          }
+        )
+        .on("system", {}, (msg) => {
+          if (cancelled) return;
+          if (msg?.status === "error") {
+            setRealtimeStatus("polling");
+          } else if (msg?.extension === "postgres_changes" && msg?.status === "ok") {
+            setRealtimeStatus("subscribed");
+          }
+        })
+        .subscribe((status) => {
+          if (cancelled) return;
+          if (status === "SUBSCRIBED") {
+            setRealtimeStatus("subscribed");
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+            setRealtimeStatus("polling");
+          }
+        });
+
+      activeChannel = channel;
+    })();
 
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      authSub.unsubscribe();
+      if (activeChannel) {
+        void supabase.removeChannel(activeChannel);
+      }
     };
-  }, [device.id]);
+  }, [device.id, refreshState]);
 
   // Bounded polling fallback when Realtime is unavailable or as safety sync
   useEffect(() => {
