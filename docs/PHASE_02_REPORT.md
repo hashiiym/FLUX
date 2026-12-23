@@ -2,7 +2,7 @@
 
 **Date:** 23 December 2026  
 **Branch:** `feat/phase-02-iot-core` (branched from Phase 01 baseline `396d017` on `main`)  
-**Phase Status:** **IMPLEMENTATION COMPLETE — Automated Local, SQL RLS, Deployed Edge Function Ingestion, Live Two-User Isolation & Realtime Authorization Passed; Physical ESP32 Hardware & Production EMQX Rule Creation Pending Manual Cloud/Hardware Steps**  
+**Phase Status:** **COMPLETE — All Automated, Live Two-User RLS, EMQX Rule Forwarding, Realtime UI & First Physical ESP32 Hardware Gates Passed (Awaiting Owner Review for Merge to `main`)**  
 **Budget Spent:** ₹0 / $0 (Free tiers only: Supabase Free, EMQX Cloud Serverless `$0` spend limit, Vercel Hobby non-commercial testing)
 
 ---
@@ -73,9 +73,9 @@
 | Phase 01 Regression: Live EMQX MQTTS + ACL + REST + Webhook | `node --env-file=tools/.env tools/mqtt-poc/verify-mqtt-poc.mjs` | **PASS** | `TLS+Anon=PASS \| Auth=PASS \| Telemetry=PASS \| Command=PASS \| WildcardDeny=PASS(135) \| CrossDeviceSubDeny=PASS(135) \| UnauthCmdPubDeny=PASS(135) \| CrossTelPubDeny=PASS(135) \| REST=PASSED \| Webhook=PASSED` |
 | Phase 01 Regression: Live Supabase Auth & RLS Isolation | `node --env-file=tools/supabase-verify/.env tools/supabase-verify/verify-rls.mjs` | **PASS** | `disable_signup=true`, anon `401`, cross-user `0` rows, owner reassignment `403`, cleanup verified |
 | Live Production Integration (`FLUX Lab` / `ESP32 Lab Node 01`) | Browser + MQTTS + EMQX rules `r-zc6ec5a1-3ff7f1` & `r-zc6ec5a1-3f8119` | **PASS** | Verified `flux_dev_2cad521ac0` TLS (`DigiCert Global Root CA`), `commands` sub, `ack`/`logs`/`telemetry`/`status` pub, `#` & cross-device `135` denials; UI transitioned `pending` → `provisioned`; added `rssi_dbm` (`integer`, `dBm`, `[-120, 0]`); live MQTT publish updated UI via Realtime (`Online \| 27.1 °C \| 58 % \| -52 dBm`) and DB persistence, transitioned `Online` → `Offline`, and confirmed User B `0` rows & `0` Realtime events |
+| Physical ESP32 Hardware Ingestion Test (`flux_esp32_synthetic.ino`) | Physical ESP32 → MQTTS (`DigiCert Global Root CA`) → EMQX → `ingest-telemetry` / `ingest-status` → DB & UI | **PASS** | Board connected over TLS (`Online`), synced UTC via NTP, and streamed `b466a-000001` (`rssi_dbm: -15`), `b466a-000002` (`rssi_dbm: -36`), and subsequent frames (`rssi_dbm: -32`); persisted in ~1s to PostgreSQL, visible in local UI with `Realtime Active` and User B `0` rows. *(Distinction: `rssi_dbm` is real board Wi-Fi telemetry; `temperature: 26.7` is the synthetic waveform from `flux_esp32_synthetic.ino`.)* |
 
-### 2.3 Pending Hardware Verification & Production Merge
+### 2.3 Pending Production Deployment
 | Item | Status | Reason / Required Action |
 |---|---|---|
-| **Physical ESP32 Hardware Ingestion Test** | **PENDING** | No physical ESP32 upload/reading completed yet. Enter Wi-Fi SSID & password in gitignored `firmware/esp32/flux_esp32_synthetic/secrets.h`, flash `flux_esp32_synthetic.ino` via Arduino IDE, and verify live hardware readings arrive from the physical board. *(Note: `flux_esp32_synthetic.ino` publishes synthetic `temperature` + live `rssi_dbm`, distinct from physical DHT sensor telemetry.)* |
-| **Production Vercel Deployment (`feat/phase-02-iot-core`)** | **PENDING** | Code remains on `feat/phase-02-iot-core` until physical ESP32 hardware verification passes before merging to `main` (`https://fluxiot.vercel.app`). |
+| **Production Vercel Deployment (`feat/phase-02-iot-core`)** | **PENDING** | Phase 02 gates pass on `feat/phase-02-iot-core`; awaiting owner approval to merge to `main` (`https://fluxiot.vercel.app`). *(Physical DHT11/DHT22 environmental sensor sketch remains available under `firmware/esp32/dht/` when hardware is wired.)* |
