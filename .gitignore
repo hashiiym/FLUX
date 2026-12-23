@@ -17,7 +17,8 @@ build/
 apps/web/.env
 apps/web/.env.local
 apps/web/.env.*.local
-tools/mqtt-poc/.env
+tools/.env
+tools/*/.env
 *.pem
 *.key
 
@@ -34,3 +35,4 @@ apps/web/coverage/
 Thumbs.db
 *.log
 npm-debug.log*
+supabase/.temp/

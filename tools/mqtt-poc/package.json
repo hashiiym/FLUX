@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Phase 01 isolated EMQX Cloud Serverless TLS, ACL, REST publish, and revocation verification script",
   "scripts": {
-    "verify": "node verify-mqtt-poc.mjs"
+    "verify": "node verify-mqtt-poc.mjs",
+    "test": "node --test assertions.test.mjs"
   },
   "dependencies": {
     "mqtt": "^5.10.1"

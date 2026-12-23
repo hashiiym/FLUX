@@ -72,5 +72,5 @@ Before Phase 02 device provisioning begins, `tools/mqtt-poc/` validates EMQX Clo
 2. Unique per-device username/password authentication (anonymous disabled).
 3. Username-bound deny-by-default ACLs preventing cross-device publish/subscribe and wildcard abuse.
 4. Authenticated HTTP forwarding rule payload inspection (trusted broker clientid/username metadata, not trusting payload IDs).
-5. Server-side REST API publish to device command topic.
-6. Credential revocation verification, including behavior of an already-connected client session.
+5. Server-side REST API publish to device command topic (`POST /api/v5/publish`).
+6. Credential revocation verification: disabling/deleting credentials rejects reconnection immediately; already-connected devices may require explicit administrative disconnection (client kick) in addition to credential revocation.
