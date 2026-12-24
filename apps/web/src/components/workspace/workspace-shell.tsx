@@ -12,7 +12,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Terminal,
   X,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
@@ -31,10 +30,6 @@ const ACTIVE_NAV = [
   { href: "/app", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/app/projects", label: "Projects", icon: FolderKanban, exact: false },
   { href: "/app/settings", label: "Settings", icon: Settings, exact: false },
-];
-
-const UPCOMING_NAV = [
-  { label: "Console", icon: Terminal, phase: "Ph 05" },
 ];
 
 const SIDEBAR_STORAGE_KEY = "flux-sidebar-collapsed";
@@ -153,37 +148,6 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
           })}
         </nav>
 
-        <div className="px-2.5">
-          {(isMobile || !collapsed) && (
-            <p className="mb-2 px-2.5 font-mono text-[10px] uppercase tracking-wider text-muted">
-              Upcoming Modules
-            </p>
-          )}
-          <div className="space-y-1">
-            {UPCOMING_NAV.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.label}
-                  aria-disabled="true"
-                  title={`${item.label} (${item.phase} — Upcoming)`}
-                  className={cn(
-                    "flex cursor-not-allowed items-center justify-between rounded-md px-2.5 py-2 text-sm text-muted opacity-70",
-                    !isMobile && collapsed && "justify-center px-2"
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {(isMobile || !collapsed) && <span>{item.label}</span>}
-                  </span>
-                  {(isMobile || !collapsed) && (
-                    <span className="font-mono text-[10px] uppercase">{item.phase}</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
       <div className="space-y-2 border-t border-border p-2.5">
@@ -255,7 +219,7 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2">
-              <Badge variant="brand">Phase 04</Badge>
+              <Badge variant="brand">Phase 05</Badge>
               <span className="hidden font-mono text-xs text-secondary sm:inline">
                 Multi-Tenant IoT Workspace
               </span>

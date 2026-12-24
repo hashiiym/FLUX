@@ -219,7 +219,7 @@ Ensure `EMQX_REST_API_URL`, `EMQX_REST_API_KEY`, and `EMQX_REST_API_SECRET` are 
 
 ---
 
-## 8. Web Verification Commands
+## 8. Web & Phase 05 Developer Tools Verification Commands
 
 From `apps/web/`:
 ```bash
@@ -227,5 +227,17 @@ npm run typecheck
 npm run lint
 npm run test
 npm run build
-npm run test:e2e -- --workers=1
+npm run test:e2e -- --workers=1 --reporter=list
+```
+
+### Phase 05 Additional Commands
+```bash
+# Deploy dedicated device log Edge Function (keeps 4 EMQX rule budget intact)
+npx supabase functions deploy ingest-log --no-verify-jwt
+
+# Run live Phase 05 verification (events RLS, ingest-log gates, private Realtime, CLI interval floor)
+node tools/supabase-verify/verify-phase05.mjs
+
+# Run Virtual Device Simulator CLI (>= 10s interval floor, real MQTTS TLS 8883)
+node tools/device-simulator/flux-simulator.mjs --device-id <UUID> --username <FLUX_DEV> --password <PW> --interval 15
 ```

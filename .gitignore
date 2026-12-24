@@ -21,6 +21,8 @@ tools/.env
 tools/*/.env
 firmware/esp32/secrets.h
 firmware/esp32/*/secrets.h
+firmware/sdk/FluxClient/examples/*/secrets.h
+tools/device-simulator/.env
 *.pem
 *.key
 
@@ -31,6 +33,9 @@ test-results/
 apps/web/test-results/
 coverage/
 apps/web/coverage/
+
+# Release & standalone packaging artifacts
+release/
 
 # OS & Editor
 .DS_Store

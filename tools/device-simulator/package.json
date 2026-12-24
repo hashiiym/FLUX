@@ -1,0 +1,13 @@
+{
+  "name": "flux-device-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "FLUX Phase 05 Virtual Device Simulator over MQTTS TLS port 8883",
+  "scripts": {
+    "start": "node flux-simulator.mjs"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.1"
+  }
+}

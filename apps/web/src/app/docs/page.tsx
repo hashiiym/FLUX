@@ -8,7 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 export const metadata = {
   title: "Documentation",
-  description: "Getting started with FLUX Phase 01 architecture, setup, auth, and MQTT POC.",
+  description:
+    "FLUX developer guide: multi-tenant IoT platform, ESP32 Arduino SDK (FluxClient), Virtual Simulator, and EMQX TLS setup.",
 };
 
 export default function DocsPage() {
@@ -18,13 +19,13 @@ export default function DocsPage() {
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
         <div className="border-b border-border pb-6">
-          <Badge variant="brand">Phase 01 Documentation</Badge>
+          <Badge variant="brand">Phase 05 Developer Docs</Badge>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-            FLUX Core Setup & Architecture
+            FLUX Core Setup &amp; Architecture
           </h1>
           <p className="mt-2 text-base text-secondary">
-            Technical reference for Phase 01: multi-tenant authentication, PostgreSQL Row Level
-            Security, environment variables, and the isolated EMQX Serverless MQTT proof of concept.
+            Step-by-step guide for connecting ESP32 boards with the FluxClient Arduino SDK, testing
+            with the Virtual Device Simulator, and inspecting traffic in the Developer Console.
           </p>
         </div>
 
@@ -44,16 +45,18 @@ export default function DocsPage() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-secondary">
               <p>
-                <strong className="text-foreground">Implemented:</strong> Landing page, Dark/Light
-                themes, invite-only onboarding, email verification, password reset, protected{" "}
-                <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">/app</code>{" "}
-                workspace, project creation/search/rename/description/archive/delete, and typed RLS
-                migrations.
+                <strong className="text-foreground">Implemented (Phases 01–05):</strong> Multi-tenant
+                projects &amp; RLS, EMQX MQTTS device provisioning, typed datastreams (up to
+                16/device), canonical telemetry/status/ACK ingestion, Dashboard Studio, Telemetry
+                Explorer + CSV export, Developer Event Console,{" "}
+                <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
+                  FluxClient
+                </code>{" "}
+                Arduino SDK, and Virtual Device Simulator.
               </p>
               <p>
-                <strong className="text-foreground">Upcoming (Phase 02+):</strong> Device
-                provisioning, datastreams, live telemetry ingestion, charts, remote actuator
-                commands, and Dashboard Studio.
+                <strong className="text-foreground">Deferred (Phase 06+):</strong> Secure OTA
+                firmware delivery, browser WebSerial USB flashing, and public scale billing.
               </p>
             </CardContent>
           </Card>
@@ -150,6 +153,96 @@ FLUX_INVITE_CODE=optional-server-invite-token`}
                 Full operator steps are documented in{" "}
                 <code className="font-mono text-xs">docs/SETUP.md</code> in the repository.
               </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2 text-accent-text">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+                <span className="font-mono text-xs uppercase tracking-wider">
+                  05 / FLUX Arduino SDK (Beginner Quickstart)
+                </span>
+              </div>
+              <CardTitle>Connect an ESP32 in 5 minutes with FluxClient</CardTitle>
+              <CardDescription>
+                Zero-copy canonical telemetry, NTP UTC timestamps, TLS root CA verification, and
+                automatic command deduplication + ACK emission.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm text-secondary">
+              <ol className="list-decimal space-y-1.5 pl-5">
+                <li>
+                  Register a device in your project and create datastreams (e.g.{" "}
+                  <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">
+                    temperature
+                  </code>
+                  ,{" "}
+                  <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">
+                    rssi_dbm
+                  </code>
+                  , and optional command{" "}
+                  <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">led</code>).
+                </li>
+                <li>
+                  Copy <code className="font-mono text-xs">firmware/sdk/FluxClient</code> into your
+                  Arduino libraries folder and install <code className="font-mono text-xs">PubSubClient</code>{" "}
+                  + <code className="font-mono text-xs">ArduinoJson v7</code>.
+                </li>
+                <li>
+                  Open <code className="font-mono text-xs">FluxSyntheticQuickstart</code> or{" "}
+                  <code className="font-mono text-xs">FluxDhtLedNode</code>, copy{" "}
+                  <code className="font-mono text-xs">secrets.example.h</code> to{" "}
+                  <code className="font-mono text-xs">secrets.h</code>, and fill Wi-Fi + device
+                  credentials.
+                </li>
+              </ol>
+              <pre className="overflow-x-auto rounded-md border border-border bg-elevated p-4 font-mono text-xs text-foreground">
+{`#include <FluxClient.h>
+FluxClient flux;
+
+void setup() {
+  flux.setPublishInterval(30); // Enforced >= 10s free-tier floor
+  flux.onCommand(handleCommand);
+  flux.begin(cfg);
+}
+
+void loop() {
+  flux.loop();
+  if (flux.shouldPublishNow()) {
+    flux.publishBatch([](JsonObject values) {
+      values["temperature"] = 25.4;
+      values["rssi_dbm"] = WiFi.RSSI();
+    });
+    flux.markPublishedNow();
+  }
+}`}
+              </pre>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2 text-accent-text">
+                <Server className="h-4 w-4" aria-hidden="true" />
+                <span className="font-mono text-xs uppercase tracking-wider">
+                  06 / Virtual Device Simulator
+                </span>
+              </div>
+              <CardTitle>Test telemetry &amp; ACKs without physical hardware</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm text-secondary">
+              <p>
+                Open any project&apos;s <strong className="text-foreground">Console</strong> tab to
+                inspect real-time <code className="font-mono text-xs">events</code> and run
+                interactive Virtual Simulator MQTTS bursts, or launch the continuous CLI simulator:
+              </p>
+              <pre className="overflow-x-auto rounded-md border border-border bg-elevated p-4 font-mono text-xs text-foreground">
+{`node tools/device-simulator/flux-simulator.mjs \\
+  --device-id <VIRTUAL_DEVICE_UUID> \\
+  --username <FLUX_DEV_USERNAME> \\
+  --interval 15`}
+              </pre>
             </CardContent>
           </Card>
         </div>

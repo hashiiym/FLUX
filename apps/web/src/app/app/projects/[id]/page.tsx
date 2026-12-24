@@ -17,27 +17,6 @@ interface ProjectDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-const UPCOMING_MODULES = [
-  {
-    icon: Cpu,
-    title: "Devices & Datastreams",
-    phase: "Phase 02",
-    description: "Register ESP32 hardware with unique TLS credentials and typed channels.",
-  },
-  {
-    icon: LayoutGrid,
-    title: "Dashboards & Control",
-    phase: "Phase 03–04",
-    description: "Monitor bounded telemetry history and send acknowledged actuator commands.",
-  },
-  {
-    icon: Terminal,
-    title: "Developer Console",
-    phase: "Phase 05",
-    description: "Inspect authorized device events, ACKs, and simulated traffic logs.",
-  },
-];
-
 export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   const { id } = await params;
   const supabase = await createServerSupabaseClient();
@@ -156,21 +135,20 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
             </Card>
           </Link>
 
-          {UPCOMING_MODULES.slice(2).map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <Card key={mod.title} className="opacity-80">
-                <CardHeader>
-                  <div className="mb-1 flex items-center justify-between">
-                    <Icon className="h-4 w-4 text-muted" aria-hidden="true" />
-                    <Badge variant="default">{mod.phase}</Badge>
-                  </div>
-                  <CardTitle className="text-sm">{mod.title}</CardTitle>
-                  <CardDescription className="text-xs">{mod.description}</CardDescription>
-                </CardHeader>
-              </Card>
-            );
-          })}
+          <Link href={`/app/projects/${project.id}/console`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <Terminal className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Phase 05</Badge>
+                </div>
+                <CardTitle className="text-sm">Developer Console</CardTitle>
+                <CardDescription className="text-xs">
+                  Inspect live event logs, ACKs, and run Virtual Simulator MQTTS bursts.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
         </div>
       </section>
     </div>

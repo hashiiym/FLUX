@@ -32,6 +32,8 @@ export type WidgetType =
   | "status"
   | "text"
   | "terminal";
+export type EventType = "telemetry" | "status" | "command" | "ack" | "log" | "system";
+export type EventSeverity = "info" | "warn" | "error";
 
 export interface Database {
   public: {
@@ -477,6 +479,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      events: {
+        Row: {
+          id: number;
+          project_id: string;
+          device_id: string | null;
+          event_type: EventType;
+          severity: EventSeverity;
+          summary: string;
+          payload: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: never;
+          project_id: string;
+          device_id?: string | null;
+          event_type: EventType;
+          severity?: EventSeverity;
+          summary: string;
+          payload?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: never;
+          project_id?: string;
+          device_id?: string | null;
+          event_type?: EventType;
+          severity?: EventSeverity;
+          summary?: string;
+          payload?: Json;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -542,3 +577,4 @@ export type UsageDailyRow = Database["public"]["Tables"]["usage_daily"]["Row"];
 export type DashboardRow = Database["public"]["Tables"]["dashboards"]["Row"];
 export type CommandRow = Database["public"]["Tables"]["commands"]["Row"];
 export type WidgetRow = Database["public"]["Tables"]["widgets"]["Row"];
+export type EventRow = Database["public"]["Tables"]["events"]["Row"];
