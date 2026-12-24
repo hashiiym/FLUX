@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  Usb,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -540,6 +541,15 @@ export function DeviceDetailView({
             <RefreshCw className={`h-3.5 w-3.5 ${pollingLoading ? "animate-spin" : ""}`} aria-hidden="true" />
             Refresh
           </Button>
+          {device.hardware_type !== "virtual_simulator" && (
+            <Link
+              href={`/app/projects/${projectId}/onboarding?deviceId=${device.id}&step=4`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-95"
+            >
+              <Usb className="h-3.5 w-3.5" aria-hidden="true" />
+              Connect ESP32 via USB
+            </Link>
+          )}
         </div>
       </div>
 
@@ -552,12 +562,12 @@ export function DeviceDetailView({
         </div>
       )}
 
-      {/* Phase 2E: Latest Values & Connectivity */}
-      <section aria-label="Latest telemetry values" className="space-y-3">
+      {/* Live Readings & Connectivity */}
+      <section aria-label="Live readings" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-brand" aria-hidden="true" />
-            <h3 className="font-display text-base font-semibold">Latest Channel Values</h3>
+            <h3 className="font-display text-base font-semibold">Live Readings</h3>
           </div>
           <Link
             href={`/app/projects/${projectId}/datastreams?device=${device.id}`}
@@ -623,7 +633,7 @@ export function DeviceDetailView({
         )}
       </section>
 
-      {/* Phase 03: Bounded Historical Telemetry Charts */}
+      {/* Sensor History Charts */}
       <TelemetryLineChart
         series={historySeries}
         range={historyRange}
@@ -636,7 +646,7 @@ export function DeviceDetailView({
         error={historyError}
       />
 
-      {/* Phase 03: Actuator Control & ACK Lifecycle */}
+      {/* Device Controls & Command History */}
       <CommandControlPanel
         projectId={projectId}
         device={device}
@@ -927,20 +937,21 @@ export function DeviceDetailView({
         </Card>
       </div>
 
-      {/* Basic Telemetry Diagnostics & Daily Usage */}
-      <Card>
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-          <div>
-            <CardTitle>Telemetry Diagnostics (Last 10 Batches)</CardTitle>
-            <CardDescription>
-              7-day raw retention ·{" "}
+      {/* Technical Diagnostics & Daily Usage (Grouped in Advanced Details) */}
+      <details className="group rounded-lg border border-border bg-surface">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-brand">
+          <span>
+            Technical Diagnostics (Last 10 Batches){" "}
+            <span className="ml-2 font-mono text-xs font-normal text-secondary">
               {initialUsage
-                ? `Today: ${initialUsage.telemetry_batches} batches, ${initialUsage.status_events} status events, ${initialUsage.payload_bytes} bytes`
-                : "No ingestion traffic recorded today"}
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
+                ? `Today: ${initialUsage.telemetry_batches} batches, ${initialUsage.status_events} status events`
+                : "No traffic today"}
+            </span>
+          </span>
+          <span className="font-mono text-xs text-muted group-open:hidden">Expand</span>
+          <span className="hidden font-mono text-xs text-muted group-open:inline">Collapse</span>
+        </summary>
+        <div className="border-t border-border p-5">
           {recentTelemetry.length === 0 ? (
             <p className="text-xs text-muted">No persisted telemetry batches for this device yet.</p>
           ) : (
@@ -971,8 +982,8 @@ export function DeviceDetailView({
               </table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </details>
     </div>
   );
 }

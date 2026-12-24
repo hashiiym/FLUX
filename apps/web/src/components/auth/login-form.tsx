@@ -83,7 +83,7 @@ export function LoginForm({ nextPath, configured, initialBanner }: LoginFormProp
       </Button>
 
       <p className="text-center text-xs text-secondary">
-        Invited to the Phase 01 beta?{" "}
+        Have a beta invite?{" "}
         <Link href="/signup" className="font-medium text-accent-text hover:underline">
           Activate account
         </Link>

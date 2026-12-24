@@ -1,0 +1,19 @@
+{
+  "version": "0.8.0",
+  "board": "ESP32-WROOM",
+  "chipFamily": "ESP32",
+  "flashMode": "dio",
+  "flashFreq": "40m",
+  "flashSize": "detect",
+  "credentialFree": true,
+  "files": [
+    {
+      "name": "flux_wroom_universal.merged.bin",
+      "url": "/firmware/esp32-wroom/v0.8.0/flux_wroom_universal.merged.bin",
+      "offset": 0,
+      "offsetHex": "0x0",
+      "size": 4194304,
+      "sha256": "6f702160db4ae07b1f93422cbf1ce4c0a624c7208a47712f38e955bdfd49f7b8"
+    }
+  ]
+}

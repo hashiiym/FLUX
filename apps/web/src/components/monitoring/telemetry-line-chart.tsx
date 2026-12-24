@@ -250,7 +250,7 @@ export function TelemetryLineChart({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <LineChart className="h-4 w-4 text-brand" aria-hidden="true" />
-          <h3 className="font-display text-base font-semibold">Bounded Telemetry History</h3>
+          <h3 className="font-display text-base font-semibold">Sensor History</h3>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

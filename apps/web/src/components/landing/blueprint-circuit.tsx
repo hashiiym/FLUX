@@ -232,7 +232,7 @@ export function BlueprintCircuit() {
               Schema Validation
             </text>
             <text x="12" y="100" className="fill-muted font-mono text-[10px]">
-              Phase 01–03 pipeline
+              MQTTS TLS pipeline
             </text>
           </g>
 

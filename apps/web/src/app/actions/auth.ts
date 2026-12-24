@@ -103,7 +103,7 @@ export async function signupAction(
   if (!verifyServerInviteCode(parsed.data.inviteCode)) {
     return {
       status: "error",
-      message: "Invalid or missing invite code for Phase 01 beta onboarding.",
+      message: "Invalid or missing invite code for beta onboarding.",
     };
   }
 

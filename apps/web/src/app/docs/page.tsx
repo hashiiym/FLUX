@@ -19,13 +19,13 @@ export default function DocsPage() {
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
         <div className="border-b border-border pb-6">
-          <Badge variant="brand">Phase 06 Developer Docs</Badge>
+          <Badge variant="brand">Developer Docs</Badge>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
             FLUX Core Setup &amp; Architecture
           </h1>
           <p className="mt-2 text-base text-secondary">
-            Step-by-step guide for connecting ESP32 boards with the FluxClient Arduino SDK, testing
-            with the Virtual Device Simulator, and inspecting traffic in the Developer Console.
+            Step-by-step guide for connecting ESP32 boards via Browser USB Flashing or FluxClient
+            0.1.0, testing with the Virtual Simulator, and inspecting traffic in the Console.
           </p>
         </div>
 
@@ -36,29 +36,26 @@ export default function DocsPage() {
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
                 <span className="font-mono text-xs uppercase tracking-wider">01 / Scope</span>
               </div>
-              <CardTitle>What is live in Phase 01</CardTitle>
+              <CardTitle>Platform Architecture &amp; Scope</CardTitle>
               <CardDescription>
-                Phase 01 delivers the public landing experience, Supabase SSR authentication,
-                multi-user workspaces, project CRUD, strict RLS isolation, and isolated MQTT
-                broker validation.
+                Multi-tenant workspaces, device provisioning, live telemetry ingestion, device
+                controls, Studio dashboards, guided USB flashing, and automation rules.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-secondary">
               <p>
-                <strong className="text-foreground">Implemented (Phases 01–06):</strong> Multi-tenant
-                projects &amp; RLS, EMQX MQTTS device provisioning, typed datastreams (up to
-                16/device), canonical telemetry/status/ACK ingestion, Dashboard Studio, Telemetry
-                Explorer + CSV export, Developer Event Console,{" "}
+                <strong className="text-foreground">Available Now:</strong> Guided Setup Wizard
+                with Browser USB flashing (`ESP32-WROOM`) &amp; Arduino IDE quickstart, multi-tenant
+                projects &amp; RLS, EMQX MQTTS provisioning, datastreams (up to 16/device), sensor
+                history + CSV export, Device Controls + ACKs, Dashboard Studio, Developer Console,{" "}
                 <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
                   FluxClient
                 </code>{" "}
-                Arduino SDK, Virtual Device Simulator, plus Phase 06 Automation Rules, Alerts,
-                Safety-Guarded Schedules, and Deterministic Quota Insights.
+                SDK, Virtual Simulator, Automation Rules, and Quota Insights.
               </p>
               <p>
-                <strong className="text-foreground">Deferred (Phase 07):</strong> Public self-serve
-                signup rollout, secure OTA firmware delivery, browser WebSerial USB flashing, and
-                public scale billing.
+                <strong className="text-foreground">Planned Roadmap:</strong> Secure OTA firmware
+                updates, cloud Arduino sketch compilation, and expanded board targets.
               </p>
             </CardContent>
           </Card>
@@ -76,7 +73,7 @@ export default function DocsPage() {
             <CardContent className="space-y-3 text-sm text-secondary">
               <p>
                 FLUX is designed as a multi-user public IoT platform, operating in invite-only beta
-                during Phase 01 to stay within ₹0/month free-tier limits.
+                to stay within ₹0/month free-tier limits.
               </p>
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>

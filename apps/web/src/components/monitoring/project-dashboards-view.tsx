@@ -69,11 +69,10 @@ export function ProjectDashboardsView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-xl font-bold tracking-tight">
-            Monitoring &amp; Control Dashboards
+            Dashboards
           </h2>
           <p className="mt-1 text-sm text-secondary">
-            Live device charts and actuator control boards ({dashboards.length}/5 per project).
-            Drag-and-drop widget layout customization arrives in Phase 04.
+            Live sensor charts and device controls ({dashboards.length}/5 per project).
           </p>
         </div>
       </div>
@@ -147,8 +146,8 @@ export function ProjectDashboardsView({
           <CardHeader>
             <CardTitle className="text-sm">No monitoring dashboards yet</CardTitle>
             <CardDescription className="text-xs">
-              Create your first project dashboard above, or open any registered device directly from
-              the Devices tab for charts and actuator controls.
+              Create your first dashboard above, or open any registered device directly from
+              the Devices tab for live readings and controls.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -159,11 +158,11 @@ export function ProjectDashboardsView({
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
                   <LayoutGrid className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Phase 03</Badge>
+                  <Badge variant="success">Active</Badge>
                 </div>
                 <CardTitle className="text-base">{dash.name}</CardTitle>
                 <CardDescription className="text-xs">
-                  {dash.description || "Bounded telemetry history and acknowledged actuator control."}
+                  {dash.description || "Sensor history charts and device controls."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex items-center justify-between gap-2 border-t border-border pt-3">

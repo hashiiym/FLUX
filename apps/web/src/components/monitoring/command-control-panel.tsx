@@ -144,9 +144,7 @@ export function CommandControlPanel({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
           <Sliders className="h-4 w-4 text-brand" aria-hidden="true" />
-          <h3 className="font-display text-base font-semibold">
-            Actuator Controls &amp; Command ACK Lifecycle
-          </h3>
+          <h3 className="font-display text-base font-semibold">Device Controls</h3>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
@@ -174,8 +172,8 @@ export function CommandControlPanel({
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Device is currently <strong>{connectivity.label}</strong>. Actuator controls are disabled
-            so stale commands cannot queue silently while hardware is disconnected.
+            Device is currently <strong>{connectivity.label}</strong>. Controls are disabled so
+            queued commands do not run after reconnect.
           </span>
         </div>
       )}

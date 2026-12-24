@@ -208,7 +208,7 @@ export function DashboardDetailView({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-2xl font-bold tracking-tight">{dashboard.name}</h2>
-            <Badge variant="success">Studio · Phase 04</Badge>
+            <Badge variant="success">Custom Layout</Badge>
           </div>
           {dashboard.description && (
             <p className="mt-1 text-sm text-secondary">{dashboard.description}</p>
