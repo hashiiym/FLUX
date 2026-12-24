@@ -34,6 +34,9 @@ apps/web/test-results/
 coverage/
 apps/web/coverage/
 
+# Release & standalone packaging artifacts
+release/
+
 # OS & Editor
 .DS_Store
 Thumbs.db

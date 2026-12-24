@@ -11,7 +11,7 @@ typedef bool (*FluxCommandCallback)(const char* channel, JsonVariantConst value)
 struct FluxConfig {
   const char* wifiSsid = nullptr;
   const char* wifiPassword = nullptr;
-  const char* brokerHost = "zc6ec5a1.aka.eu-central-1.emqxsl.com";
+  const char* brokerHost = nullptr;
   uint16_t brokerPort = 8883;
   const char* rootCaPem = nullptr;
   const char* deviceId = nullptr;

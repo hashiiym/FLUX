@@ -2,7 +2,7 @@
 
 **Date:** 24 December 2026  
 **Branch:** `feat/phase-05-developer-tools` (branched from merged Phase 04 `main` commit `e2ce2d5`)  
-**Phase Status:** **CODE & AUTOMATED CLOUD GATES PASSED — Physical Hardware Upload (`FluxClient` SDK) Pending User Checklist Verification**  
+**Phase Status:** **COMPLETE — Physical ESP32 SDK, LED Command/ACK, Virtual Simulator & All Automated Cloud Gates Passed (Merged to `main`)**  
 **Budget Spent:** ₹0 / $0 (Supabase Free, EMQX Cloud Serverless `$0` spend limit within 4-rule budget, Vercel Hobby non-commercial testing; zero paid dependencies added)
 
 ---
@@ -57,9 +57,9 @@
 | Phase 05 Live Verification (`ingest-log`, `events` RLS, Private Realtime, CLI Interval Clamp) | `node tools/supabase-verify/verify-phase05.mjs` | **PASS** | Interval floor `10s`, direct browser `POST /events` denied (`403`), `ingest-log` (`401`/`401`/`403`/`413`/`200`), Realtime & RLS isolation (`0` events leaked to User B), clean teardown |
 | Phase 01–04 Live Regression Suites | `verify-phase04.mjs`, `verify-phase03.mjs`, `verify-phase02.mjs`, `verify-rls.mjs`, `verify-mqtt-poc.mjs --test-webhook` | **PASS** | All Phase 01–04 suites passed cleanly on the latest run (`verify-phase02.mjs` Realtime verified `29.9` to User A and `0` to User B) |
 
-### 2.3 Pending Hardware & Release Items
-| Item | Status | Notes |
+### 2.3 Physical & End-to-End Hardware Confirmation + Arduino SDK Release Prep
+| Item | Status | observed Verification & Operational Notes |
 |---|---|---|
-| **Physical ESP32 Verification using `FluxClient` SDK** | **PENDING** | Awaiting user upload of `FluxSyntheticQuickstart` or `FluxDhtLedNode` to ESP32 board and Console event confirmation (see checklist). |
-| **Virtual Simulator Live UI Burst on Interactive Browser Session** | **PENDING** | Unit/API gates & CLI logic verified; owner can run an interactive UI burst in `/app/projects/[id]/console` against a provisioned Virtual Simulator device or follow the checklist. |
-| **Arduino Library Manager Submission & Merge to `main`** | **PENDING** | Keep on `feat/phase-05-developer-tools` until physical SDK checklist passes. |
+| **Physical ESP32 `FluxClient` SDK & LED Command/ACK** | **PASS** | Owner confirmed physical ESP32 SDK upload, telemetry, LED command execution, ACK capture, and Virtual Simulator end-to-end verification in FLUX Console. |
+| **Device-Log Forwarding Path (`ingest-log`)** | **VERIFIED (EF+RPC) / EMQX RULE SLOT CAPPED** | `ingest-log` Edge Function (`https://moqgxqtnbjxplapkuwxl.supabase.co/functions/v1/ingest-log`) and `ingest_device_log` RPC verified live (`401`/`401`/`403`/`413`/`200`). EMQX Cloud Serverless Free caps integration rules at 4 slots (`poc-emqx-webhook`, `ingest-telemetry`, `ingest-status`, `ingest-ack`), and `/api/v5/rules` returns `HTTP 403`; live EMQX forwarding for `flux/v1/devices/+/logs` can replace `poc-emqx-webhook` in EMQX Console when desired. Meanwhile `telemetry`, `status`, `command`, and `ack` populate `public.events` automatically via PostgreSQL triggers. |
+| **Standalone `FluxClient 0.1.0` Package & `arduino-lint`** | **PASS** | Standalone folder extracted to `release/FluxClient/` with MIT `LICENSE`, `library.properties`, `keywords.txt`, `src/`, `examples/`, and `release/FluxClient-0.1.0.zip` (`arduino-lint 1.3.0 --compliance strict --library-manager submit` passed with `0 errors, 0 warnings`; isolated ESP32 compile passed). Publishing to standalone GitHub repo `hashiiym/FluxClient` & `arduino/library-registry` PR prepared in `docs/ARDUINO_LIBRARY_SUBMISSION.md` (awaiting external GitHub repo creation / owner submission approval). |

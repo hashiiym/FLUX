@@ -46,8 +46,14 @@ bool FluxClient::begin(const FluxConfig& config) {
   config_ = config;
   activeInstance_ = this;
 
-  if (!config_.wifiSsid || !config_.deviceId || !config_.mqttUsername || !config_.mqttPassword || !config_.rootCaPem) {
-    Serial.println("[FLUX] Error: missing required Wi-Fi, device, credential, or Root CA config.");
+  if (!config_.wifiSsid || !config_.brokerHost || strlen(config_.brokerHost) == 0 ||
+      !config_.deviceId || !config_.mqttUsername || !config_.mqttPassword || !config_.rootCaPem) {
+    Serial.println("[FLUX] Error: missing required Wi-Fi, brokerHost, device, credential, or Root CA config.");
+    return false;
+  }
+
+  if (strstr(config_.brokerHost, ".example.com") != nullptr) {
+    Serial.println("[FLUX] Error: replace placeholder brokerHost in secrets.h.");
     return false;
   }
 

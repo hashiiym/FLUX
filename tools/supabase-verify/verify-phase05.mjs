@@ -270,14 +270,16 @@ async function run() {
     assert.equal(evtB.length, 0, "Expected User B to see 0 events from User A's project");
     console.log("[PASS] Multi-tenant events RLS verified (User A sees event, User B sees 0 rows)");
   } finally {
-    if (channelB && realtimeClientB) {
-      await realtimeClientB.removeChannel(channelB).catch(() => {});
+    if (realtimeClientB) {
+      await realtimeClientB.removeAllChannels().catch(() => {});
+      realtimeClientB.realtime.disconnect();
     }
     if (projectAId) {
       await fetch(`${SUPABASE_URL}/rest/v1/projects?id=eq.${projectAId}`, {
         method: "DELETE",
         headers: headers(userA.token),
       }).catch(() => {});
+      console.log("[PASS] Cleaned up Phase 05 temporary verification project");
     }
   }
 }

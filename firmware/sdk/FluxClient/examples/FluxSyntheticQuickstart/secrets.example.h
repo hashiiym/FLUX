@@ -5,7 +5,7 @@
 #define WIFI_SSID "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
 
-#define FLUX_MQTT_HOST "zc6ec5a1.aka.eu-central-1.emqxsl.com"
+#define FLUX_MQTT_HOST "your-broker-host.example.com"
 #define FLUX_MQTT_PORT 8883
 
 #define FLUX_DEVICE_ID "00000000-0000-0000-0000-000000000000"
