@@ -21,15 +21,21 @@ export default async function WorkspaceOverviewPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/app");
 
-  const [countsResult, recentResult] = await Promise.all([
+  const [countsResult, recentResult, deviceCountRes] = await Promise.all([
     getProjectCountsForUser(supabase, user.id),
     listProjectsForUser(supabase, user.id, { limit: 5 }),
+    supabase
+      .from("devices")
+      .select("*", { count: "exact", head: true })
+      .neq("provisioning_status", "revoked")
+      .eq("is_archived", false),
   ]);
 
   const counts = countsResult.success
     ? countsResult.data
     : { total: 0, active: 0, archived: 0 };
   const recentProjects = recentResult.success ? recentResult.data : [];
+  const activeDeviceCount = deviceCountRes.count ?? 0;
 
   return (
     <div className="space-y-8">
@@ -81,14 +87,14 @@ export default async function WorkspaceOverviewPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-xs uppercase tracking-wider">
-              Devices & Streams
+              Active Devices
             </CardDescription>
-            <CardTitle className="font-mono text-base text-secondary">
-              Upcoming (Phase 02)
+            <CardTitle className="font-mono text-2xl text-foreground">
+              {activeDeviceCount}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted">
-            Provisioning arrives in Phase 02
+            Scoped to your projects
           </CardContent>
         </Card>
 

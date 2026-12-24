@@ -2,3 +2,9 @@ project_id = "moqgxqtnbjxplapkuwxl"
 
 [functions.poc-emqx-webhook]
 verify_jwt = false
+
+[functions.ingest-telemetry]
+verify_jwt = false
+
+[functions.ingest-status]
+verify_jwt = false

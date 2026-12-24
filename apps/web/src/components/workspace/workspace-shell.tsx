@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   BookOpen,
-  Cpu,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -36,7 +35,6 @@ const ACTIVE_NAV = [
 ];
 
 const UPCOMING_NAV = [
-  { label: "Devices", icon: Cpu, phase: "Ph 02" },
   { label: "Dashboards", icon: Activity, phase: "Ph 03" },
   { label: "Console", icon: Terminal, phase: "Ph 05" },
 ];
@@ -259,9 +257,9 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2">
-              <Badge variant="brand">Phase 01</Badge>
+              <Badge variant="brand">Phase 02</Badge>
               <span className="hidden font-mono text-xs text-secondary sm:inline">
-                Multi-Tenant Workspace
+                Multi-Tenant IoT Workspace
               </span>
             </div>
           </div>

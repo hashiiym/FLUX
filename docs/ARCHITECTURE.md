@@ -1,6 +1,6 @@
-# FLUX — Architecture & Security Specification (Phase 01 Baseline)
+# FLUX — Architecture & Security Specification
 
-**Status:** Phase 01 Baseline  
+**Status:** Phase 02 Core Engine Implemented (`feat/phase-02-iot-core`)  
 **Architecture Direction:** Multi-tenant, event-driven IoT infrastructure at ₹0/month initial budget.
 
 ---
@@ -15,10 +15,11 @@ The repository uses a lightweight monorepo structure ready for incremental phase
 | `apps/web/public/brand/` | Supplied FLUX SVG/PNG logos, favicons, and `brand-tokens.css` | 01 |
 | `supabase/migrations/` | Versioned PostgreSQL schema & RLS migrations | 01+ |
 | `supabase/tests/` | SQL-level RLS isolation & role escalation verification scripts | 01+ |
-| `supabase/functions/` | Reserved for Edge Functions (`ingest-telemetry`, `send-command`, etc.) | 02+ |
-| `firmware/esp32/` | Reserved for reference ESP32 TLS/MQTT firmware | 02+ |
+| `supabase/functions/` | Edge Functions (`poc-emqx-webhook`, `ingest-telemetry`, `ingest-status`) | 01–02+ |
+| `firmware/esp32/` | Documented ESP32 MQTTS reference firmware (`synthetic` & `dht`) | 02+ |
 | `tools/device-simulator/` | Reserved for virtual device simulator | 05 |
 | `tools/mqtt-poc/` | Isolated Phase 01 EMQX Serverless TLS/ACL/webhook/revocation POC scripts | 01 |
+| `tools/supabase-verify/` | Non-destructive live two-user RLS, ingestion & Realtime verification scripts | 01–02+ |
 | `docs/` | Canonical PRD, Phase specs, Design System, Architecture, Setup & Reports | 01+ |
 
 *Note: Original root files (`FLUX-PRD.md`, `FLUX-Phase-01.md`, `FLUX-Logo-Pack/`) are preserved alongside their canonical `docs/` and `apps/web/public/brand/` mappings.*
@@ -74,3 +75,23 @@ Before Phase 02 device provisioning begins, `tools/mqtt-poc/` validates EMQX Clo
 4. Authenticated HTTP forwarding rule payload inspection (trusted broker clientid/username metadata, not trusting payload IDs).
 5. Server-side REST API publish to device command topic (`POST /api/v5/publish`).
 6. Credential revocation verification: disabling/deleting credentials rejects reconnection immediately; already-connected devices may require explicit administrative disconnection (client kick) in addition to credential revocation.
+
+## 6. Phase 02 IoT Core Architecture
+
+```mermaid
+flowchart LR
+  Device["ESP32 Firmware (TLS CA + NTP + LWT)"] <-->|"MQTTS :8883 (flux/v1/devices/{id}/...)"| EMQX["EMQX Cloud Serverless ($0 Limit)"]
+  EMQX -->|"HTTPS POST + Bearer Secret + clientid/username"| EF["Edge Functions: ingest-telemetry / ingest-status"]
+  EF -->|"service_role Transactional RPC"| PG[("PostgreSQL + Strict RLS")]
+  PG -->|"Tenant-Authorized Realtime + Bounded Poll"| Next["Next.js Device & Datastream UI"]
+```
+
+### Key Phase 02 Security & Reliability Guarantees
+1. **Provider-Independent Provisioning Adapter (`manual_admin`):** Because EMQX Cloud Serverless deployment API keys return `HTTP 403` on auth/ACL management endpoints, `EmqxManualAdminProvisioningAdapter` generates unique per-device MQTT credentials, shows the secret once, enforces `pending` on creation/rotation, and promotes a device to `provisioned` only after `verify-broker-credentials` succeeds against live MQTTS (`8883`).
+2. **Trusted Broker Identity Verification:** `ingest-telemetry` and `ingest-status` validate `FLUX_EMQX_WEBHOOK_SECRET` (constant-time), enforce a `4,096`-byte ceiling and `+5 min / -7 day` UTC window, extract `device_id` strictly from `flux/v1/devices/{device_id}/(telemetry|status)`, cross-check payload `device_id` if present, and match the EMQX-injected `username` (`clientid` fallback) against `devices.mqtt_username` inside `service_role` RPCs.
+3. **Database Integrity & Capacity Guardrails:**
+   - `devices`, `datastreams`, `telemetry`, `device_state`, and `usage_daily` enable strict RLS; `anon` and `authenticated` have zero direct writes on `telemetry`, `device_state`, or `usage_daily`.
+   - Advisory-locked triggers enforce a maximum of **5 active global devices** and **16 datastreams per device**.
+   - `UNIQUE (device_id, message_id)` enforces idempotency; `device_state` updates monotonically (`EXCLUDED.recorded_at >= device_state.recorded_at`) so out-of-order messages cannot regress live state.
+   - `prune_expired_telemetry(7)` enforces 7-day raw telemetry retention.
+4. **Private Realtime Authorization:** `devices` and `device_state` are published to `supabase_realtime` and filtered by authenticated tenant RLS (`is_device_member`), paired with `prefers-reduced-motion`-safe UI indicators and bounded polling fallback.

@@ -1,7 +1,8 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Cpu, LayoutGrid, Terminal } from "lucide-react";
+import { ArrowLeft, Cpu, GitBranch, LayoutGrid, Terminal } from "lucide-react";
+import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { ProjectDetailControls } from "@/components/workspace/project-detail-controls";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -86,17 +87,49 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
         </div>
       </div>
 
+      <ProjectSubnav projectId={project.id} />
+
       <ProjectDetailControls project={project} />
 
-      <section aria-label="Upcoming project modules" className="space-y-3 border-t border-border pt-6">
+      <section aria-label="Project modules" className="space-y-3 border-t border-border pt-6">
         <h2 className="font-mono text-xs uppercase tracking-wider text-secondary">
-          Upcoming Project Capabilities
+          Project Modules
         </h2>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {UPCOMING_MODULES.map((mod) => {
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href={`/app/projects/${project.id}/devices`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <Cpu className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Phase 02</Badge>
+                </div>
+                <CardTitle className="text-sm">Devices</CardTitle>
+                <CardDescription className="text-xs">
+                  Register ESP32 hardware, verify broker ACLs, and view live connectivity.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/datastreams`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <GitBranch className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Phase 02</Badge>
+                </div>
+                <CardTitle className="text-sm">Datastreams</CardTitle>
+                <CardDescription className="text-xs">
+                  Configure typed channels, units, and numeric bounds (up to 16/device).
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          {UPCOMING_MODULES.slice(1).map((mod) => {
             const Icon = mod.icon;
             return (
-              <Card key={mod.title} className="opacity-85">
+              <Card key={mod.title} className="opacity-80">
                 <CardHeader>
                   <div className="mb-1 flex items-center justify-between">
                     <Icon className="h-4 w-4 text-muted" aria-hidden="true" />

@@ -183,18 +183,20 @@ Every relationship requires tenant-safe authorization and integrity constraints,
 
 CRUD may use authenticated Supabase under RLS; privileged actions must be server-side. Avoid duplicate APIs with no value.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET/POST | /api/v1/projects | List/create |
-| GET/PATCH/DELETE | /api/v1/projects/:id | Read/update/delete |
-| POST | /api/v1/projects/:id/devices | Register pending device |
-| GET | /api/v1/devices/:id | Device detail |
-| POST | /api/v1/devices/:id/datastreams | Configure channel |
-| GET | /api/v1/devices/:id/telemetry | Bounded history |
-| GET | /api/v1/devices/:id/state | Latest state |
-| POST | /api/v1/devices/:id/commands | Authorize/publish command |
-| GET | /api/v1/commands/:id | Command status |
-| POST/PATCH | /api/v1/dashboards[/:id] | Create/save |
+| Method | Endpoint | Purpose | Phase |
+|---|---|---|---|
+| GET/POST | /api/v1/projects | List/create projects | 01 |
+| GET/PATCH/DELETE | /api/v1/projects/:id | Read/update/delete project | 01 |
+| GET/POST | /api/v1/projects/:id/devices | List/register pending devices | 02 |
+| GET/PATCH/DELETE | /api/v1/projects/:id/devices/:deviceId | Device detail, settings, archive/revoke, delete | 02 |
+| POST | /api/v1/projects/:id/devices/:deviceId/rotate | Rotate credentials & set pending | 02 |
+| POST | /api/v1/projects/:id/devices/:deviceId/verify | Live MQTTS credential/ACL verification | 02 |
+| GET/POST | /api/v1/projects/:id/devices/:deviceId/datastreams | List/create typed channels | 02 |
+| PATCH/DELETE | /api/v1/projects/:id/devices/:deviceId/datastreams/:datastreamId | Update/toggle/delete channel | 02 |
+| GET | /api/v1/devices/:id/state | Latest state, diagnostics & connectivity | 02 |
+| POST | /api/v1/devices/:id/commands | Authorize/publish command | 03+ |
+| GET | /api/v1/commands/:id | Command status | 03+ |
+| POST/PATCH | /api/v1/dashboards[/:id] | Create/save dashboards | 04+ |
 
 Internal authenticated functions: ingest-telemetry, ingest-status, ingest-ack, ingest-log, send-command. Error responses expose safe machine codes and user-facing messages, e.g. `{"success":false,"error":{"code":"DEVICE_OFFLINE","message":"The target device is offline."}}`. Use appropriate 400/401/403/404/409/429/500/503 responses. No credential leaks or unauthorized resource existence disclosure.
 
@@ -240,7 +242,7 @@ Five continuous devices at 60s generate 216,000 telemetry batches and connection
 
 ## 14. Firmware and demo
 
-ESP32 reference firmware uses non-blocking sampling, Wi-Fi/MQTT reconnection, TLS trust validation, status/Last Will, periodic batched telemetry, command subscriptions, expiry and duplicate protection, ACK and serial diagnostics. Use low-voltage LED and DHT11/DHT22 or existing sensor; virtual device has independent credentials. First demonstration: create FLUX Lab, register ESP32, configure temperature/humidity/LED channels, publish readings, chart history, toggle LED, verify ACK, disconnect and verify stale/offline. Integrate TetraGuard later as a real-world monitoring candidate, without relying on FLUX for critical local alarms. SDK functions such as begin, loop, publishBatch, onCommand and log are future proposals only.
+ESP32 reference firmware uses non-blocking sampling, Wi-Fi/MQTT reconnection, TLS trust validation, status/Last Will, periodic batched telemetry, command subscriptions, expiry and duplicate protection, ACK and serial diagnostics. Use low-voltage LED and DHT11/DHT22 or existing sensor; virtual device has independent credentials. First demonstration: create FLUX Lab, register ESP32, configure temperature/humidity/LED channels, publish readings, chart history, toggle LED, verify ACK, disconnect and verify stale/offline. Integrate TetraGuard later as a real-world monitoring candidate, without relying on FLUX for critical local alarms. SDK functions such as begin, loop, publishBatch, onCommand and log belong to future **FLUX Arduino SDK development** and **official Arduino Library Manager submission** milestones (Phase 05); do not implement the SDK prematurely in Phase 02.
 
 ## 15. Roadmap and phase exit gates
 
@@ -250,7 +252,7 @@ ESP32 reference firmware uses non-blocking sampling, Wi-Fi/MQTT reconnection, TL
 | 02 IoT core | Devices, channels, ACL/provisioning, ingestion, latest values; one real device sends authenticated data |
 | 03 Monitoring/control | Live widgets, bounded charts, command/ACK lifecycle; physical LED confirms command and failures handled |
 | 04 Dashboard Studio | Custom layouts, bindings, history, CSV; saved dashboards survive refresh and mobile layout works |
-| 05 Developer tools | Simulator, reference firmware, console, optional SDK; reproducible onboarding and protocol tests |
+| 05 Developer tools | Simulator, reference firmware, console, FLUX Arduino SDK development & official Arduino Library Manager submission; reproducible onboarding and protocol tests |
 | 06 Automation/intelligence | Rules, schedules, alerts and local safety integration; explicit budget/security evaluation |
 | 07 Public release | Capacity, public auth, abuse controls, privacy, audits and hosting eligibility; no premature public launch |
 

@@ -9,6 +9,13 @@ export type Json =
 export type ProjectStatus = "active" | "archived";
 export type ProjectRole = "owner" | "editor" | "viewer";
 
+export type HardwareType = "esp32" | "esp32_s3" | "esp32_c3" | "virtual_simulator";
+export type ProvisioningStatus = "pending" | "provisioned" | "revoked";
+export type DeviceLastStatus = "unknown" | "online" | "offline";
+export type DatastreamDataType = "integer" | "float" | "boolean" | "string";
+export type DatastreamDirection = "telemetry" | "command" | "reported_state";
+export type UsageScopeType = "global" | "project" | "device";
+
 export interface Database {
   public: {
     Tables: {
@@ -95,6 +102,220 @@ export interface Database {
           },
         ];
       };
+      devices: {
+        Row: {
+          id: string;
+          project_id: string;
+          name: string;
+          hardware_type: HardwareType;
+          mqtt_username: string;
+          credential_version: number;
+          credential_hint: string;
+          provisioning_status: ProvisioningStatus;
+          is_archived: boolean;
+          firmware_version: string;
+          telemetry_interval_seconds: number;
+          heartbeat_timeout_seconds: number;
+          last_seen_at: string | null;
+          last_status: DeviceLastStatus;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          name: string;
+          hardware_type: HardwareType;
+          mqtt_username: string;
+          credential_version?: number;
+          credential_hint?: string;
+          provisioning_status?: ProvisioningStatus;
+          is_archived?: boolean;
+          firmware_version?: string;
+          telemetry_interval_seconds?: number;
+          heartbeat_timeout_seconds?: number;
+          last_seen_at?: string | null;
+          last_status?: DeviceLastStatus;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          name?: string;
+          hardware_type?: HardwareType;
+          mqtt_username?: string;
+          credential_version?: number;
+          credential_hint?: string;
+          provisioning_status?: ProvisioningStatus;
+          is_archived?: boolean;
+          firmware_version?: string;
+          telemetry_interval_seconds?: number;
+          heartbeat_timeout_seconds?: number;
+          last_seen_at?: string | null;
+          last_status?: DeviceLastStatus;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "devices_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      datastreams: {
+        Row: {
+          id: string;
+          device_id: string;
+          channel_key: string;
+          name: string;
+          data_type: DatastreamDataType;
+          direction: DatastreamDirection;
+          unit: string;
+          min_value: number | null;
+          max_value: number | null;
+          default_value: Json | null;
+          enabled: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          device_id: string;
+          channel_key: string;
+          name: string;
+          data_type: DatastreamDataType;
+          direction: DatastreamDirection;
+          unit?: string;
+          min_value?: number | null;
+          max_value?: number | null;
+          default_value?: Json | null;
+          enabled?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          device_id?: string;
+          channel_key?: string;
+          name?: string;
+          data_type?: DatastreamDataType;
+          direction?: DatastreamDirection;
+          unit?: string;
+          min_value?: number | null;
+          max_value?: number | null;
+          default_value?: Json | null;
+          enabled?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "datastreams_device_id_fkey";
+            columns: ["device_id"];
+            isOneToOne: false;
+            referencedRelation: "devices";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      telemetry: {
+        Row: {
+          id: number;
+          device_id: string;
+          message_id: string;
+          schema_version: number;
+          recorded_at: string;
+          received_at: string;
+          values: Json;
+        };
+        Insert: {
+          id?: never;
+          device_id: string;
+          message_id: string;
+          schema_version?: number;
+          recorded_at: string;
+          received_at?: string;
+          values: Json;
+        };
+        Update: {
+          id?: never;
+          device_id?: string;
+          message_id?: string;
+          schema_version?: number;
+          recorded_at?: string;
+          received_at?: string;
+          values?: Json;
+        };
+        Relationships: [];
+      };
+      device_state: {
+        Row: {
+          device_id: string;
+          datastream_id: string;
+          value: Json;
+          recorded_at: string;
+          received_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          device_id: string;
+          datastream_id: string;
+          value: Json;
+          recorded_at: string;
+          received_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          device_id?: string;
+          datastream_id?: string;
+          value?: Json;
+          recorded_at?: string;
+          received_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      usage_daily: {
+        Row: {
+          usage_date: string;
+          scope_type: UsageScopeType;
+          scope_id: string;
+          telemetry_batches: number;
+          status_events: number;
+          rejected_events: number;
+          payload_bytes: number;
+          updated_at: string;
+        };
+        Insert: {
+          usage_date?: string;
+          scope_type: UsageScopeType;
+          scope_id: string;
+          telemetry_batches?: number;
+          status_events?: number;
+          rejected_events?: number;
+          payload_bytes?: number;
+          updated_at?: string;
+        };
+        Update: {
+          usage_date?: string;
+          scope_type?: UsageScopeType;
+          scope_id?: string;
+          telemetry_batches?: number;
+          status_events?: number;
+          rejected_events?: number;
+          payload_bytes?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -106,6 +327,14 @@ export interface Database {
         Args: { p_project_id: string };
         Returns: boolean;
       };
+      is_device_member: {
+        Args: { p_device_id: string };
+        Returns: boolean;
+      };
+      is_device_owner: {
+        Args: { p_device_id: string };
+        Returns: boolean;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -115,3 +344,8 @@ export interface Database {
 export type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
 export type ProjectRow = Database["public"]["Tables"]["projects"]["Row"];
 export type ProjectMemberRow = Database["public"]["Tables"]["project_members"]["Row"];
+export type DeviceRow = Database["public"]["Tables"]["devices"]["Row"];
+export type DatastreamRow = Database["public"]["Tables"]["datastreams"]["Row"];
+export type TelemetryRow = Database["public"]["Tables"]["telemetry"]["Row"];
+export type DeviceStateRow = Database["public"]["Tables"]["device_state"]["Row"];
+export type UsageDailyRow = Database["public"]["Tables"]["usage_daily"]["Row"];
