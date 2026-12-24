@@ -362,7 +362,13 @@ export function DashboardStudioEditor({
             <div>
               <CardTitle className="text-sm">Widget Library</CardTitle>
               <CardDescription className="text-xs">
-                Browse by category and click a widget to add it to the canvas.
+                Browse by category and click a widget to add it to the canvas.{" "}
+                <Link
+                  href="/docs/widgets/overview"
+                  className="font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+                >
+                  Widget documentation &rarr;
+                </Link>
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1.5">

@@ -202,7 +202,15 @@ export function DeviceManager({
           <h3 id="connect-hardware-heading" className="font-display text-sm font-semibold text-foreground">
             Connect your hardware
           </h3>
-          <span className="text-xs text-muted">ESP32-WROOM or Virtual Simulator</span>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="text-muted">ESP32-WROOM or Virtual Simulator</span>
+            <Link
+              href="/docs/devices/device-provisioning"
+              className="font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+            >
+              Device provisioning guide &rarr;
+            </Link>
+          </div>
         </div>
 
         <div className="grid gap-3 md:grid-cols-3">

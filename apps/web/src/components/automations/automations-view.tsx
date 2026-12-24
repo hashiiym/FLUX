@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Bell,
   CheckCircle2,
@@ -441,7 +442,13 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
             </span>
           </div>
           <p className="mt-1 text-sm text-secondary">
-            Threshold rules, offline alerts, scheduled actions, and system health.
+            Threshold rules, offline alerts, scheduled actions, and system health.{" "}
+            <Link
+              href="/docs/automations/creating-an-automation"
+              className="font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+            >
+              Automation guide &rarr;
+            </Link>
           </p>
         </div>
 

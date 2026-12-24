@@ -298,7 +298,13 @@ export function DeveloperConsoleView({ initialData }: DeveloperConsoleViewProps)
           </div>
           <p className="mt-1 text-sm text-secondary">
             Live project event stream (telemetry, device status, commands, ACKs, and device logs).
-            Credentials and tokens are automatically redacted; retention is {initialData.retentionDays} days.
+            Credentials and tokens are automatically redacted; retention is {initialData.retentionDays} days.{" "}
+            <Link
+              href="/docs/explorer-and-console/debugging-communication-problems"
+              className="font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+            >
+              Debugging guide &rarr;
+            </Link>
           </p>
         </div>
 

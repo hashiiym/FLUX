@@ -170,7 +170,13 @@ export function DatastreamManager({
           <h2 className="font-display text-xl font-bold tracking-tight">Device Datastreams</h2>
           <p className="mt-1 text-sm text-secondary">
             Typed channel definitions ({deviceStreams.length} / {BETA_MAX_DATASTREAMS_PER_DEVICE}{" "}
-            for selected device). Command channels enable remote device controls.
+            for selected device). Command channels enable remote device controls.{" "}
+            <Link
+              href="/docs/datastreams/what-is-a-datastream"
+              className="font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+            >
+              Data types &amp; channel guide &rarr;
+            </Link>
           </p>
         </div>
 
