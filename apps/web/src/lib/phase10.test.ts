@@ -14,6 +14,33 @@ import {
 import { studioWidgetInputSchema } from "@/lib/phase04-validation";
 
 describe("Phase 10 Cloud Firmware Studio & Hardware Builder", () => {
+  it("validates 2-relay + LED bench preset (GPIO 26, 27, 25) alongside 4-relay preset", () => {
+    const twoRelayLed = HARDWARE_BUILDER_PRESETS.find((p) => p.id === "two-relay-led-bench")!;
+    expect(twoRelayLed).toBeDefined();
+    expect(twoRelayLed.mappings).toHaveLength(3);
+    expect(validateHardwareMappings(twoRelayLed.mappings)).toEqual({ ok: true });
+
+    const streams = deriveDatastreamsFromMappings(twoRelayLed.mappings);
+    expect(streams.map((s) => s.channelKey)).toEqual([
+      "relay_1",
+      "relay_2",
+      "led",
+      "rssi_dbm",
+    ]);
+
+    const files = generateHardwareSketchFiles({
+      deviceName: "Bench Node",
+      brokerHost: "broker.example.com",
+      brokerPort: 8883,
+      mappings: twoRelayLed.mappings,
+      provisioningMode: "usb_nvs",
+    });
+    expect(files[0]!.content).toContain('"relay_1", 26, true, false');
+    expect(files[0]!.content).toContain('"relay_2", 27, true, false');
+    expect(files[0]!.content).toContain('"led", 25, false, false');
+    expect(files[0]!.content).toContain("bool safeLevel = kDigitalOuts[i].activeLow");
+  });
+
   it("validates 4-relay low-voltage home automation preset cleanly", () => {
     const fourRelay = HARDWARE_BUILDER_PRESETS.find((p) => p.id === "four-relay-home")!;
     expect(fourRelay.mappings).toHaveLength(4);

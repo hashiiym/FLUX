@@ -33,7 +33,7 @@ Before implementing Cloud Firmware Studio, `@vercel/sandbox` (`vcpus: 2`, `4096 
    - **Code Studio** mode: Removed local companion pairing/tokens/CLI prompts; integrated [`POST /api/v1/projects/[id]/firmware/compile`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/api/v1/projects/[id]/firmware/compile/route.ts) NDJSON log streaming (`maxDuration = 300`), multi-segment SHA-256 verified Web Serial flashing (`0x1000`, `0x8000`, `0xe000`, `0x10000`), compiled `.bin` download, pure Web Serial Monitor (`openWebSerialMonitor`), Arduino IDE ZIP export, and quota fallback modal.
 2. **Visual Hardware Builder & GPIO Engine ([`hardware-builder.ts`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/lib/hardware-builder.ts), [`HardwareBuilderView`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/hardware/hardware-builder-view.tsx)):**
    - `/app/projects/[id]/hardware` + [`POST /api/v1/projects/[id]/hardware-mappings`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/api/v1/projects/[id]/hardware-mappings/route.ts).
-   - Supports 4-channel low-voltage relay preset (`Bedroom Light -> relay_1 -> GPIO 26`, `Fan -> relay_2 -> GPIO 27`, `Hall Light -> relay_3 -> GPIO 25`, `Bench Lamp -> relay_4 -> GPIO 33`), LED/PWM/RGB/DHT11/DHT22/Ultrasonic/Digital/ADC components, active-low/high polarity, boot state, duplicate-pin & flash/input-only GPIO checks, automatic datastream/dashboard sync, and generated USB-NVS C++ firmware.
+   - Supports **2-Relay + Bench LED** preset (`Relay 1 -> relay_1 -> GPIO 26`, `Relay 2 -> relay_2 -> GPIO 27`, `LED -> led -> GPIO 25`) alongside the **4-Relay Room Automation** preset (`Bedroom Light -> relay_1 -> GPIO 26`, `Fan -> relay_2 -> GPIO 27`, `Hall Light -> relay_3 -> GPIO 25`, `Bench Lamp -> relay_4 -> GPIO 33`), LED/PWM/RGB/DHT11/DHT22/Ultrasonic/Digital/ADC components, pre-latched active-low/high startup states, duplicate-pin & flash/input-only GPIO checks, automatic datastream/dashboard sync, and generated USB-NVS C++ firmware.
 3. **Dashboard Studio & Widget Redesign ([`DashboardStudioEditor`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/studio/dashboard-studio-editor.tsx), [`WidgetRenderer`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/studio/widget-renderer.tsx)):**
    - Added editable widget icons (`WIDGET_ICON_OPTIONS`) and grid span sizing without disturbing underlying `device_id`/`datastream_id` bindings.
    - Separated **Confirmed** state from **Requested / Pending ACK** indicators on switches and RGB controls; added reduced-motion-respecting CSS transitions on gauges, bars, and controls.
@@ -48,11 +48,13 @@ Before implementing Cloud Firmware Studio, `@vercel/sandbox` (`vcpus: 2`, `4096 
 |---|---|
 | `npm --prefix apps/web run typecheck` | **PASS** (`0` TypeScript errors) |
 | `npm --prefix apps/web run lint` | **PASS** (`0` ESLint errors, `0` warnings) |
-| `npm --prefix apps/web test` | **PASS** (`28` test files, `98/98` unit tests incl. `phase10.test.ts`) |
+| `npm --prefix apps/web test` | **PASS** (`28` test files, `99/99` unit tests incl. `phase10.test.ts` 2-Relay + LED & 4-Relay checks) |
 | `npm --prefix apps/web run build` | **PASS** (all routes incl. `/api/v1/projects/[id]/firmware/compile`, `/quota`, `/hardware-mappings`, `/hardware`) |
+| Live Vercel Sandbox 2-Relay + LED Compile | **PASS** (`exitCode: 0`, `50.5s`, `48.6 CPU-s`, `app: 1,055,520 B`, `sha256: 5dc8f885f70d...`) |
 | Live Vercel Sandbox 4-Relay Compile | **PASS** (`exitCode: 0`, `38.8s`, `55.0 CPU-s`, `1,058,752 B` across 4 verified flash partitions) |
 | Live Vercel Sandbox Intentional Error | **PASS** (`exitCode: 1`, `broken_pin_call` stderr returned cleanly) |
 | Playwright E2E Suite | **PASS** (`42/42` tests across `chromium-desktop` and `chromium-mobile` `360px`) |
 | Tracked Secret Audit | **PASS** (`git ls-files \| Select-String -Pattern '\.env\|secrets\.h$'` -> `.env.example` templates only) |
 | Supabase Migration (`20261225000014_phase10_cloud_build_and_hardware.sql`) | **PENDING USER CONFIRMATION** (`npx supabase db push --remote` blocked by agent-mode consent guardrail) |
-| Physical ESP32 (`COM6`) End-to-End Hardware Tests | **PENDING PHYSICAL HARDWARE** (USB Web Serial cloud-binary flash, NVS USB provisioning, 4-relay LED/low-voltage ACKs, RGB PWM control, and quota exhaustion E2E with live signed-in session) |
+| Physical ESP32 (`COM6`) 2-Relay + LED Bench Verification | **PENDING PHYSICAL HARDWARE** (Web Serial flash of cloud binary, USB NVS provisioning, independent Toggle + ACK check on Relay 1 GPIO 26, Relay 2 GPIO 27, LED GPIO 25) |
+| Deferred Hardware Tests (4-Relay Hardware & RGB PWM LED) | **PENDING PHYSICAL HARDWARE (DEFERRED)** (4-relay hardware bench test & 3-channel RGB PWM physical verification deferred until additional hardware is connected) |

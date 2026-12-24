@@ -196,6 +196,52 @@ export interface HardwarePreset {
 
 export const HARDWARE_BUILDER_PRESETS: HardwarePreset[] = [
   {
+    id: "two-relay-led-bench",
+    name: "2-Relay + Bench LED (Low-Voltage)",
+    description:
+      "Two independent relay outputs (GPIO 26, GPIO 27) plus an ordinary status LED (GPIO 25) with safe startup state and ACKs.",
+    safetyNote:
+      "Bench demonstration only: test with a 5V 2-channel relay module and ordinary LED (with 220R–330R resistor). Do not wire unverified mains AC voltages.",
+    mappings: [
+      {
+        componentType: "relay",
+        displayName: "Relay 1",
+        channelKey: "relay_1",
+        gpioPin: 26,
+        pins: [26],
+        direction: "command",
+        dataType: "boolean",
+        activeLow: true,
+        initialState: "off",
+        failsafeMode: "safe_off",
+      },
+      {
+        componentType: "relay",
+        displayName: "Relay 2",
+        channelKey: "relay_2",
+        gpioPin: 27,
+        pins: [27],
+        direction: "command",
+        dataType: "boolean",
+        activeLow: true,
+        initialState: "off",
+        failsafeMode: "safe_off",
+      },
+      {
+        componentType: "led",
+        displayName: "LED",
+        channelKey: "led",
+        gpioPin: 25,
+        pins: [25],
+        direction: "command",
+        dataType: "boolean",
+        activeLow: false,
+        initialState: "off",
+        failsafeMode: "safe_off",
+      },
+    ],
+  },
+  {
     id: "four-relay-home",
     name: "4-Relay Room Automation (Low-Voltage)",
     description:
@@ -787,6 +833,8 @@ export function generateHardwareSketchFiles(params: {
   if (relaysOrLeds.length > 0) {
     lines.push(
       "  for (size_t i = 0; i < kDigitalOutCount; i++) {",
+      "    bool safeLevel = kDigitalOuts[i].activeLow ? !kDigitalOuts[i].initialOn : kDigitalOuts[i].initialOn;",
+      "    digitalWrite(kDigitalOuts[i].pin, safeLevel ? HIGH : LOW);",
       "    pinMode(kDigitalOuts[i].pin, OUTPUT);",
       "    applyDigitalOutput(kDigitalOuts[i], kDigitalOuts[i].initialOn);",
       "  }"
