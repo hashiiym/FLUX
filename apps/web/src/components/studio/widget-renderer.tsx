@@ -1,7 +1,22 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, Power, Send, Terminal as TerminalIcon } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  Cpu,
+  Droplets,
+  Fan,
+  Gauge,
+  Lamp,
+  Lightbulb,
+  Palette,
+  Power,
+  Send,
+  Terminal as TerminalIcon,
+  Thermometer,
+  Zap,
+} from "lucide-react";
 import { JoystickWidget } from "@/components/studio/joystick-widget";
 import { RgbColorWidget } from "@/components/studio/rgb-color-widget";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { computeDeviceConnectivity } from "@/lib/connectivity";
-import { WIDGET_LABELS } from "@/lib/phase04-validation";
 import type { ChannelHistorySeries } from "@/lib/telemetry-history-service";
 import type {
   CommandRow,
@@ -20,6 +34,20 @@ import type {
   TelemetryRow,
   WidgetRow,
 } from "@/types/database";
+
+const WIDGET_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  lightbulb: Lightbulb,
+  fan: Fan,
+  lamp: Lamp,
+  power: Power,
+  thermometer: Thermometer,
+  droplets: Droplets,
+  gauge: Gauge,
+  palette: Palette,
+  cpu: Cpu,
+  zap: Zap,
+  activity: Activity,
+};
 
 export interface WidgetRuntimeContext {
   device: DeviceRow | null;
@@ -127,22 +155,35 @@ export function WidgetRenderer({
 
   const displayUnit =
     (typeof cfg.unit === "string" && cfg.unit.trim()) || datastream?.unit || "";
+  const iconKey = typeof cfg.icon === "string" ? cfg.icon : "default";
+  const HeaderIcon = WIDGET_ICON_MAP[iconKey] ?? null;
+
+  const isCommandPendingAck = Boolean(
+    latestCmd && (latestCmd.status === "queued" || latestCmd.status === "published")
+  );
 
   return (
-    <Card className="flex h-full flex-col justify-between overflow-hidden">
+    <Card className="flex h-full flex-col justify-between overflow-hidden transition-colors duration-150 motion-reduce:transition-none">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate font-mono text-[10px] uppercase tracking-wider text-muted">
-            {WIDGET_LABELS[widget.widget_type]}
-            {device ? ` · ${device.name}` : ""}
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            {HeaderIcon && (
+              <HeaderIcon className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+            )}
+            <CardTitle className="truncate text-sm font-medium">{widget.title}</CardTitle>
+          </div>
           {connectivity && isStaleOrOffline && widget.widget_type !== "status" && (
             <Badge variant="warning" className="shrink-0 text-[10px]">
               {connectivity.label}
             </Badge>
           )}
         </div>
-        <CardTitle className="truncate text-sm">{widget.title}</CardTitle>
+        {(device || datastream) && (
+          <p className="truncate text-[11px] text-secondary">
+            {device?.name}
+            {datastream ? ` · ${datastream.channel_key}` : ""}
+          </p>
+        )}
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col justify-between gap-2 pt-1">
@@ -159,18 +200,18 @@ export function WidgetRenderer({
             <div>
               {state ? (
                 <>
-                  <div className="flex items-baseline gap-1.5 font-mono">
+                  <div className="flex items-baseline gap-1.5 font-mono transition-opacity duration-200 motion-reduce:transition-none">
                     <span className={`text-3xl font-bold ${toneClass}`}>
                       {String(state.value)}
                     </span>
                     {displayUnit && <span className="text-xs text-secondary">{displayUnit}</span>}
                   </div>
                   <p className="mt-1 font-mono text-[10px] text-muted">
-                    Recorded {new Date(state.recorded_at).toLocaleString()}
+                    Updated {new Date(state.recorded_at).toLocaleString()}
                   </p>
                 </>
               ) : (
-                <p className="font-mono text-xs text-muted">No reading received yet</p>
+                <p className="font-mono text-xs text-muted">No reading yet</p>
               )}
             </div>
           );
@@ -202,7 +243,7 @@ export function WidgetRenderer({
                   <path
                     d="M 16 60 A 44 44 0 0 1 104 60"
                     fill="none"
-                    className="stroke-brand"
+                    className="stroke-brand transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none"
                     strokeWidth={8}
                     strokeLinecap="round"
                     strokeDasharray={circumference}
@@ -275,16 +316,22 @@ export function WidgetRenderer({
         })()}
 
         {widget.widget_type === "switch" && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between font-mono text-xs">
-              <span className="text-muted">
-                Reported: <strong className="text-foreground">{state ? String(state.value) : "—"}</strong>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-mono text-secondary">
+                Confirmed:{" "}
+                <strong className="text-foreground">
+                  {state ? (state.value === true ? "ON" : state.value === false ? "OFF" : String(state.value)) : "—"}
+                </strong>
               </span>
-              {latestCmd && (
-                <Badge variant={latestCmd.status === "acknowledged" ? "success" : "brand"}>
-                  {latestCmd.status}
-                </Badge>
-              )}
+              {isCommandPendingAck && latestCmd ? (
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-brand">
+                  <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse motion-reduce:animate-none" />
+                  Req: {latestCmd.requested_value === true ? "ON" : "OFF"} · pending
+                </span>
+              ) : latestCmd ? (
+                <span className="font-mono text-[10px] text-muted">{latestCmd.status}</span>
+              ) : null}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Button
@@ -295,6 +342,7 @@ export function WidgetRenderer({
                 aria-pressed={state?.value === true}
                 aria-label={`Turn ${widget.title} ON`}
                 onClick={() => void dispatch(true)}
+                className="transition-colors duration-150 motion-reduce:transition-none"
               >
                 <Power className="h-3.5 w-3.5" aria-hidden="true" />
                 ON
@@ -307,13 +355,14 @@ export function WidgetRenderer({
                 aria-pressed={state?.value === false}
                 aria-label={`Turn ${widget.title} OFF`}
                 onClick={() => void dispatch(false)}
+                className="transition-colors duration-150 motion-reduce:transition-none"
               >
                 OFF
               </Button>
             </div>
             {controlsDisabled && !isPreview && (
               <p className="font-mono text-[10px] text-muted">
-                Controls locked unless device is online &amp; enabled.
+                {busy ? "Dispatching command..." : "Locked until device is online"}
               </p>
             )}
             {msg && (
@@ -747,7 +796,7 @@ export function WidgetRenderer({
               </div>
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-elevated">
                 <div
-                  className={`h-full transition-[width] duration-200 ${barClass}`}
+                  className={`h-full transition-[width] duration-300 motion-reduce:transition-none ${barClass}`}
                   style={{ width: `${pct}%` }}
                 />
               </div>

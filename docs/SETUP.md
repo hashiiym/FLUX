@@ -252,16 +252,15 @@ node tools/supabase-verify/verify-phase06.mjs
 - Open `/app/onboarding` (desktop Chrome or Edge required for WebSerial USB flashing; all other browsers/boards use the built-in Arduino IDE + `FluxClient 0.1.0` fallback).
 - Rebuild the verified credential-free `ESP32-WROOM` binary when modifying `firmware/webflash/flux_wroom_universal/` per `firmware/webflash/README.md`.
 
-### Phase 09 Firmware Studio & Local Companion
-```bash
-# Optional local Arduino CLI & Serial Monitor bridge (loopback 127.0.0.1:41935 only)
-node tools/flux-companion/server.mjs
+### Phase 09 Firmware Studio & Legacy Local Companion
+- Superseded in Phase 10 by the **Cloud Firmware Studio** (`@vercel/sandbox`), removing companion setup from the user workflow. `tools/flux-companion/server.mjs` remains in the repository solely as an optional local CLI bridge.
 
-# Companion security & validation unit tests
-npm --prefix tools/flux-companion test
-
-# Live Phase 09 two-user RLS & schema isolation test
-node tools/supabase-verify/verify-phase09.mjs
-```
-- When starting `tools/flux-companion/server.mjs`, paste the printed one-time Pairing Token into **Project -> Firmware -> Local FLUX Companion** (`sessionStorage` only).
-- Installable PWA manifest is served at `/manifest.webmanifest` using `/brand/flux-pwa-192.png` and `/brand/flux-pwa-512.png`.
+### Phase 10 Cloud Firmware Studio & Hardware Builder
+1. Push the Phase 10 database migration (with consent):
+   ```bash
+   npx supabase db push --remote
+   ```
+2. Ensure Vercel OIDC / Sandbox access is linked for cloud compilation (`vercel link && vercel env pull` on development machines; automatic on Vercel deployments):
+   - Optional override: `FLUX_VERCEL_SANDBOX_SNAPSHOT_ID` (defaults to `snap_194a140821d5c2037e10fa88004b`)
+   - Emergency admin kill switch: `FLUX_CLOUD_COMPILE_DISABLED=1` (disables cloud builds immediately while keeping binary flashing, Quick Setup, dashboards, and controls operational)
+3. Open **Project -> Hardware Builder** (`/app/projects/[id]/hardware`) to map GPIOs visually, sync datastreams/dashboards, and generate credential-free USB-NVS C++ sketches, then open **Firmware Studio** (`/app/projects/[id]/firmware`) to compile in the cloud and flash via Web Serial.

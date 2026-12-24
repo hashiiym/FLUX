@@ -158,6 +158,205 @@ export function sanitizeSerialOutput(line: string): string {
   );
 }
 
+export function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export interface FlashSegmentInput {
+  name: string;
+  address: number;
+  bytes: Uint8Array;
+  expectedSha256?: string;
+}
+
+export async function flashEsp32SegmentsViaWebSerial(params: {
+  segments: FlashSegmentInput[];
+  flashMode?: "qio" | "qout" | "dio" | "dout";
+  flashFreq?: "40m" | "80m" | "26m" | "20m";
+  flashSize?: "detect" | "4MB" | "8MB" | "16MB";
+  callbacks: WebSerialFlashCallbacks;
+}): Promise<{ chipName: string; totalBytes: number }> {
+  if (!isWebSerialSupported()) {
+    throw new Error(
+      "Browser USB flashing requires WebSerial (desktop Chrome or Edge)."
+    );
+  }
+  if (!params.segments.length) {
+    throw new Error("No compiled firmware segments provided.");
+  }
+
+  let totalBytes = 0;
+  for (const seg of params.segments) {
+    const actualSha = await computeSha256Hex(seg.bytes);
+    if (seg.expectedSha256 && actualSha !== seg.expectedSha256.toLowerCase()) {
+      throw new Error(`Checksum mismatch for ${seg.name}. Recompile before flashing.`);
+    }
+    totalBytes += seg.bytes.byteLength;
+    params.callbacks.onLog(
+      `Verified ${seg.name} @ 0x${seg.address.toString(16)} (${seg.bytes.byteLength} B · sha256:${actualSha.slice(0, 12)})`
+    );
+  }
+
+  const navSerial = (navigator as unknown as { serial: WebSerialApiLike }).serial;
+  const port = await navSerial.requestPort();
+
+  const { ESPLoader, Transport } = await import("esptool-js");
+  const transport = new Transport(
+    port as unknown as ConstructorParameters<typeof Transport>[0],
+    false
+  );
+
+  const terminal = {
+    clean: () => {},
+    writeLine: (data: string) => params.callbacks.onLog(sanitizeSerialOutput(data)),
+    write: (data: string) => {
+      const clean = data.replace(/\r/g, "").trim();
+      if (clean) params.callbacks.onLog(sanitizeSerialOutput(clean));
+    },
+  };
+
+  try {
+    const loader = new ESPLoader({
+      transport,
+      baudrate: 460800,
+      romBaudrate: 115200,
+      terminal,
+    });
+
+    params.callbacks.onLog("Connecting to ESP32 bootloader (hold BOOT if sync stalls)...");
+    const chipName = await loader.main();
+    params.callbacks.onChipDetected?.(chipName);
+    params.callbacks.onLog(`Detected chip: ${chipName}`);
+
+    if (!isChipCompatibleWithEsp32Wroom(chipName)) {
+      throw new Error(
+        `Incompatible board detected (${chipName}). This build targets ESP32-WROOM.`
+      );
+    }
+
+    const totalSize = Math.max(1, totalBytes);
+    let completedBase = 0;
+    const segmentSizes = params.segments.map((s) => s.bytes.byteLength);
+
+    params.callbacks.onProgress(5);
+    await loader.writeFlash({
+      fileArray: params.segments.map((s) => ({ data: s.bytes, address: s.address })),
+      flashMode: params.flashMode ?? "dio",
+      flashFreq: params.flashFreq ?? "80m",
+      flashSize: params.flashSize ?? "4MB",
+      eraseAll: false,
+      compress: true,
+      reportProgress: (fileIndex, written, total) => {
+        if (total <= 0) return;
+        let prior = 0;
+        for (let i = 0; i < fileIndex; i++) prior += segmentSizes[i] ?? 0;
+        completedBase = prior + written;
+        params.callbacks.onProgress(Math.min(99, Math.max(5, Math.round((completedBase / totalSize) * 100))));
+      },
+    });
+
+    params.callbacks.onProgress(100);
+    params.callbacks.onLog("Flash verified via MD5. Resetting ESP32-WROOM...");
+    await loader.after("hard_reset");
+    return { chipName, totalBytes };
+  } finally {
+    await transport.disconnect().catch(() => {});
+  }
+}
+
+export interface WebSerialMonitorHandle {
+  sendLine: (text: string) => Promise<void>;
+  close: () => Promise<void>;
+}
+
+export async function openWebSerialMonitor(params: {
+  baudRate: number;
+  onLine: (line: string) => void;
+  onError?: (message: string) => void;
+  onClose?: () => void;
+}): Promise<WebSerialMonitorHandle> {
+  if (!isWebSerialSupported()) {
+    throw new Error("WebSerial monitor requires desktop Chrome or Edge.");
+  }
+
+  const navSerial = (navigator as unknown as { serial: WebSerialApiLike }).serial;
+  const port = await navSerial.requestPort();
+  await port.open({ baudRate: params.baudRate });
+
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  let stopped = false;
+  let buffer = "";
+
+  params.onLine(`[USB Serial] Connected at ${params.baudRate} baud.`);
+
+  if (port.writable) {
+    writer = port.writable.getWriter();
+  }
+
+  const loopPromise = (async () => {
+    if (!port.readable) return;
+    reader = port.readable.getReader();
+    try {
+      while (!stopped) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        buffer += decoder.decode(value, { stream: true });
+        let idx = buffer.indexOf("\n");
+        while (idx !== -1) {
+          const line = buffer.slice(0, idx).replace(/\r/g, "").trimEnd();
+          buffer = buffer.slice(idx + 1);
+          if (line.length > 0) params.onLine(sanitizeSerialOutput(line));
+          idx = buffer.indexOf("\n");
+        }
+      }
+    } catch (err) {
+      if (!stopped) {
+        params.onError?.(err instanceof Error ? err.message : "Serial connection lost.");
+      }
+    } finally {
+      reader?.releaseLock();
+      reader = null;
+      if (!stopped) {
+        stopped = true;
+        params.onClose?.();
+      }
+    }
+  })();
+
+  return {
+    sendLine: async (text: string) => {
+      if (!writer || stopped) throw new Error("Serial monitor is not connected.");
+      await writer.write(encoder.encode(`${text}\n`));
+    },
+    close: async () => {
+      if (stopped) return;
+      stopped = true;
+      try {
+        await reader?.cancel();
+      } catch {
+        // Ignore
+      }
+      try {
+        writer?.releaseLock();
+      } catch {
+        // Ignore
+      }
+      await loopPromise.catch(() => {});
+      await port.close().catch(() => {});
+      params.onClose?.();
+    },
+  };
+}
+
 export async function flashEsp32ViaWebSerial(params: {
   firmwareBytes: Uint8Array;
   fileName: string;

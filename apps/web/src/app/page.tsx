@@ -55,27 +55,27 @@ void loop() {
 const CAPABILITIES = [
   {
     icon: ShieldCheck,
-    title: "Multi-tenant workspaces & auth",
+    title: "Multi-tenant workspaces",
     status: "Security",
     available: true,
     description:
-      "Invite-only onboarding, email verification, password recovery, and isolated user workspaces powered by Supabase SSR.",
+      "Invite-only onboarding, email verification, password recovery, and isolated user workspaces.",
   },
   {
     icon: Lock,
     title: "PostgreSQL row-level isolation",
-    status: "RLS Active",
+    status: "Isolation",
     available: true,
     description:
-      "Atomic project ownership and strict RLS policies isolate every user's projects, telemetry, alerts, and schedules at the database layer.",
+      "Project ownership and PostgreSQL RLS isolate every user's devices, telemetry, and schedules.",
   },
   {
     icon: Cpu,
-    title: "Guided setup & USB flashing",
-    status: "Onboarding",
+    title: "Hardware builder & cloud compile",
+    status: "Hardware",
     available: true,
     description:
-      "Flash verified ESP32-WROOM firmware directly over USB Serial in Chrome/Edge or set up FluxClient 0.1.0 in Arduino IDE.",
+      "Map ESP32 GPIOs visually, compile sketches in isolated sandboxes, and flash over browser USB.",
   },
   {
     icon: Activity,
@@ -83,23 +83,23 @@ const CAPABILITIES = [
     status: "Telemetry",
     available: true,
     description:
-      "Idempotent ingestion, monotonic latest state, stale/offline heartbeats, 1h/24h/7d explorer, and CSV export.",
+      "Idempotent ingestion, monotonic latest state, stale/offline heartbeats, and CSV export.",
   },
   {
     icon: Radio,
     title: "Authorized device controls",
-    status: "Command ACK",
+    status: "Commands",
     available: true,
     description:
-      "Server-authorized actuator publishing with 30s TTL expiry, requested vs reported state tracking, and ACK verification.",
+      "Server-authorized actuator publishing with 30s expiry and requested-vs-confirmed ACK tracking.",
   },
   {
     icon: Zap,
-    title: "Studio, Console, Simulator & Rules",
-    status: "Available",
+    title: "Dashboards, console & rules",
+    status: "Workspace",
     available: true,
     description:
-      "Interactive Dashboard Studio with 21 widgets, Firmware Studio, reusable templates, live Event Console, and automation rules.",
+      "Drag-and-drop widget studio, reusable templates, live event console, and threshold automations.",
   },
 ];
 
@@ -263,7 +263,7 @@ export default function LandingPage() {
                         <div className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-elevated text-foreground">
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
-                        <Badge variant="success">{cap.status}</Badge>
+                        <span className="font-mono text-[11px] text-muted">{cap.status}</span>
                       </div>
                       <CardTitle>{cap.title}</CardTitle>
                     </CardHeader>

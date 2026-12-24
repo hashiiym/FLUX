@@ -6,7 +6,7 @@ import { FirmwareStudioWorkspace } from "@/components/firmware/firmware-studio-w
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { getBrokerPublicConfigFromEnv } from "@/lib/provisioning-adapter";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import type { DeviceRow, FirmwareSketchRow } from "@/types/database";
+import type { DeviceHardwareMappingRow, DeviceRow, FirmwareSketchRow } from "@/types/database";
 
 export const metadata = {
   title: "Firmware Studio",
@@ -36,7 +36,7 @@ export default async function ProjectFirmwarePage({
     notFound();
   }
 
-  const [devRes, sketchRes] = await Promise.all([
+  const [devRes, sketchRes, mapRes] = await Promise.all([
     supabase
       .from("devices")
       .select("*")
@@ -48,10 +48,16 @@ export default async function ProjectFirmwarePage({
       .select("*")
       .eq("project_id", id)
       .order("updated_at", { ascending: false }),
+    supabase
+      .from("device_hardware_mappings")
+      .select("*")
+      .eq("project_id", id)
+      .order("created_at", { ascending: true }),
   ]);
 
   const devices = (devRes.data ?? []) as DeviceRow[];
   const sketches = (sketchRes.data ?? []) as FirmwareSketchRow[];
+  const mappings = (mapRes.data ?? []) as DeviceHardwareMappingRow[];
   const broker = getBrokerPublicConfigFromEnv();
 
   return (
@@ -67,7 +73,7 @@ export default async function ProjectFirmwarePage({
         <div className="mt-2">
           <h1 className="font-display text-2xl font-bold tracking-tight">Firmware Studio</h1>
           <p className="mt-1 text-sm text-secondary">
-            Write, verify, and upload Arduino C++ sketches locally or flash precompiled ESP32 binaries.
+            Set up ready-made firmware over USB or compile and flash custom Arduino sketches in the cloud.
           </p>
         </div>
       </div>
@@ -76,6 +82,7 @@ export default async function ProjectFirmwarePage({
         projectId={id}
         devices={devices}
         initialSketches={sketches}
+        initialMappings={mappings}
         initialDeviceId={sp.deviceId ?? devices[0]?.id ?? ""}
         initialExample={sp.example ?? "synthetic"}
         brokerHost={broker.host}

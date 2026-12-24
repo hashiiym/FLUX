@@ -38,9 +38,9 @@ const TOUR_STEPS = [
     icon: Cpu,
   },
   {
-    title: "Write, compile & flash firmware",
+    title: "Map hardware & compile in the cloud",
     summary:
-      "Use the browser USB flasher for instant setup or pair the local Firmware Studio companion to compile and monitor over Arduino CLI.",
+      "Configure ESP32 GPIOs visually, compile Arduino C++ in isolated cloud sandboxes, and flash over USB without local setup.",
     icon: Terminal,
   },
   {

@@ -132,16 +132,11 @@ export default async function WorkspaceOverviewPage() {
       {counts.total === 0 ? (
         <Card className="blueprint-dots">
           <CardHeader>
-            <Badge variant="brand" className="w-fit">
-              Getting Started
-            </Badge>
-            <CardTitle className="mt-2 font-display text-xl">
-              Your workspace is clean and ready
+            <CardTitle className="font-display text-xl">
+              Your workspace is ready
             </CardTitle>
             <CardDescription className="max-w-xl">
-              New FLUX accounts start with zero sample projects or fabricated telemetry. Create
-              your first project to register ESP32 or Virtual Simulator devices, build dashboards,
-              and set up automation rules.
+              Create your first project to map ESP32 hardware, compile firmware in the cloud, build dashboards, and monitor telemetry.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">

@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Code2, Cpu, GitBranch, History, Layers, LayoutGrid, Terminal, Zap } from "lucide-react";
+import { ArrowLeft, Code2, Cpu, GitBranch, History, Layers, LayoutGrid, Sliders, Terminal, Zap } from "lucide-react";
 import { ProjectDetailControls } from "@/components/workspace/project-detail-controls";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -53,7 +53,6 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
               <Badge variant={project.status === "active" ? "success" : "default"}>
                 {project.status}
               </Badge>
-              <Badge variant="brand">Owner</Badge>
             </div>
             <p className="mt-1 font-mono text-xs text-muted">ID: {project.id}</p>
           </div>
@@ -115,6 +114,18 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
                 <CardTitle className="text-sm">Automations</CardTitle>
                 <CardDescription className="text-xs">
                   Threshold triggers, actuator actions, and alerts.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/hardware`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader className="p-4">
+                <Sliders className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
+                <CardTitle className="text-sm">Hardware Builder</CardTitle>
+                <CardDescription className="text-xs">
+                  Map ESP32 GPIO pins to relays, LEDs, and sensors.
                 </CardDescription>
               </CardHeader>
             </Card>
