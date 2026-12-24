@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Compass, Cpu, GitBranch, History, LayoutGrid, Terminal, Zap } from "lucide-react";
+import { ArrowLeft, Code2, Compass, Cpu, GitBranch, History, Layers, LayoutGrid, Terminal, Zap } from "lucide-react";
 import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { ProjectDetailControls } from "@/components/workspace/project-detail-controls";
 import { getProjectByIdForUser } from "@/lib/projects-service";
@@ -130,6 +130,36 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
                 <CardTitle className="text-sm">Dashboards</CardTitle>
                 <CardDescription className="text-xs">
                   Monitor sensor history charts and use remote device controls.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/firmware`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <Code2 className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Studio</Badge>
+                </div>
+                <CardTitle className="text-sm">Firmware Studio</CardTitle>
+                <CardDescription className="text-xs">
+                  Edit sketches, compile locally with Arduino CLI, monitor serial, or flash via USB.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/templates`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <Layers className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Blueprints</Badge>
+                </div>
+                <CardTitle className="text-sm">Device Templates</CardTitle>
+                <CardDescription className="text-xs">
+                  Reuse starter or custom sensor, RGB, and automation device blueprints.
                 </CardDescription>
               </CardHeader>
             </Card>

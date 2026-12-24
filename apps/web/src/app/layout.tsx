@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   },
   description:
     "Connect hardware, stream data and control the physical world. Public multi-user IoT infrastructure for makers, engineers, and researchers.",
+  manifest: "/manifest.webmanifest",
   icons: {
     icon: [
       { url: "/brand/favicon.svg", type: "image/svg+xml" },
@@ -47,6 +48,9 @@ const THEME_INIT_SCRIPT = `
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
     }
   } catch (e) {}
 })();

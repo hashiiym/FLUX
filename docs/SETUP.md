@@ -251,3 +251,17 @@ node tools/supabase-verify/verify-phase06.mjs
 ### Phase 08 Guided Onboarding & Browser USB Flashing
 - Open `/app/onboarding` (desktop Chrome or Edge required for WebSerial USB flashing; all other browsers/boards use the built-in Arduino IDE + `FluxClient 0.1.0` fallback).
 - Rebuild the verified credential-free `ESP32-WROOM` binary when modifying `firmware/webflash/flux_wroom_universal/` per `firmware/webflash/README.md`.
+
+### Phase 09 Firmware Studio & Local Companion
+```bash
+# Optional local Arduino CLI & Serial Monitor bridge (loopback 127.0.0.1:41935 only)
+node tools/flux-companion/server.mjs
+
+# Companion security & validation unit tests
+npm --prefix tools/flux-companion test
+
+# Live Phase 09 two-user RLS & schema isolation test
+node tools/supabase-verify/verify-phase09.mjs
+```
+- When starting `tools/flux-companion/server.mjs`, paste the printed one-time Pairing Token into **Project -> Firmware -> Local FLUX Companion** (`sessionStorage` only).
+- Installable PWA manifest is served at `/manifest.webmanifest` using `/brand/flux-pwa-192.png` and `/brand/flux-pwa-512.png`.

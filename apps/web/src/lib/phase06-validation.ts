@@ -63,6 +63,11 @@ export const createAutomationRuleSchema = z
       .optional(),
     operator: z.enum(AUTOMATION_OPERATORS).optional(),
     thresholdValue: z.number().finite().optional(),
+    hysteresis: z.number().finite().min(0).max(10000).default(0),
+    actionType: z.enum(["alert_only", "device_command"]).default("alert_only"),
+    actionDeviceId: uuidSchema.optional(),
+    actionDatastreamId: uuidSchema.optional(),
+    actionValue: z.union([z.boolean(), z.number().finite(), z.string().max(128)]).optional(),
     severity: z.enum(ALERT_SEVERITIES).default("warn"),
     cooldownSeconds: z
       .number()
@@ -95,6 +100,15 @@ export const createAutomationRuleSchema = z
         });
       }
     }
+    if (data.actionType === "device_command") {
+      if (!data.actionDeviceId || !data.actionDatastreamId || data.actionValue === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["actionValue"],
+          message: "Condition-to-action rules require target device, command channel, and value.",
+        });
+      }
+    }
   });
 
 export const createDeviceScheduleSchema = z.object({
@@ -115,6 +129,7 @@ export const createDeviceScheduleSchema = z.object({
     )
     .max(MAX_SCHEDULE_INTERVAL_MINUTES)
     .default(60),
+  timezone: z.string().trim().min(1).max(64).default("UTC"),
   safetyAcknowledged: z.literal(true, {
     errorMap: () => ({
       message:
@@ -125,6 +140,12 @@ export const createDeviceScheduleSchema = z.object({
 
 export const toggleAutomationSchema = z.object({
   isEnabled: z.boolean(),
+});
+
+export const notificationPreferencesSchema = z.object({
+  inAppEnabled: z.boolean().optional(),
+  browserPushOptIn: z.boolean().optional(),
+  minSeverity: z.enum(ALERT_SEVERITIES).optional(),
 });
 
 export interface DeterministicInsight {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   AlertEventRow,
+  AutomationExecutionRow,
   AutomationRuleRow,
   CommandRow,
   Database,
@@ -26,6 +27,7 @@ export interface ProjectAutomationsBundle {
   projectId: string;
   rules: AutomationRuleRow[];
   alerts: AlertEventRow[];
+  executions: AutomationExecutionRow[];
   schedules: DeviceScheduleRow[];
   devices: Pick<
     DeviceRow,
@@ -64,7 +66,7 @@ export async function loadProjectAutomations(
 
   const todayUtc = new Date().toISOString().slice(0, 10);
 
-  const [rulesRes, alertsRes, schedRes, devRes, dsRes, cmdRes, usageRes] = await Promise.all([
+  const [rulesRes, alertsRes, execRes, schedRes, devRes, dsRes, cmdRes, usageRes] = await Promise.all([
     supabase
       .from("automation_rules")
       .select("*")
@@ -77,6 +79,13 @@ export async function loadProjectAutomations(
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(60),
+    supabase
+      .from("automation_executions")
+      .select("*")
+      .eq("project_id", pidCheck.data)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(30),
     supabase
       .from("device_schedules")
       .select("*")
@@ -121,6 +130,7 @@ export async function loadProjectAutomations(
   const datastreams = (dsRes.data ?? []).filter((d) => deviceIds.has(d.device_id));
   const rules = rulesRes.data ?? [];
   const alerts = alertsRes.data ?? [];
+  const executions = (execRes.data ?? []) as AutomationExecutionRow[];
   const schedules = schedRes.data ?? [];
 
   const insights = computeProjectInsights({
@@ -138,6 +148,7 @@ export async function loadProjectAutomations(
       projectId: pidCheck.data,
       rules,
       alerts,
+      executions,
       schedules,
       devices,
       datastreams,
@@ -177,6 +188,7 @@ export async function createAutomationRuleForProject(
   if (!proj.success) return proj;
 
   const isThreshold = parsed.data.ruleType === "telemetry_threshold";
+  const isCmdAction = parsed.data.actionType === "device_command";
   const { data, error } = await supabase
     .from("automation_rules")
     .insert({
@@ -187,6 +199,11 @@ export async function createAutomationRuleForProject(
       channel_key: isThreshold ? parsed.data.channelKey ?? null : null,
       operator: isThreshold ? parsed.data.operator ?? null : null,
       threshold_value: isThreshold ? parsed.data.thresholdValue ?? null : null,
+      hysteresis: isThreshold ? parsed.data.hysteresis : 0,
+      action_type: parsed.data.actionType,
+      action_device_id: isCmdAction ? parsed.data.actionDeviceId ?? null : null,
+      action_datastream_id: isCmdAction ? parsed.data.actionDatastreamId ?? null : null,
+      action_value: isCmdAction ? (parsed.data.actionValue as Json) : null,
       severity: parsed.data.severity,
       cooldown_seconds: parsed.data.cooldownSeconds,
       created_by: userId,
@@ -269,6 +286,7 @@ export async function createDeviceScheduleForProject(
       channel_key: ds.channel_key,
       target_value: parsed.data.targetValue as Json,
       interval_minutes: parsed.data.intervalMinutes,
+      timezone: parsed.data.timezone,
       safety_acknowledged: true,
       next_run_at: nextRunIso,
       created_by: userId,
@@ -511,6 +529,7 @@ export async function runDeviceScheduleNow(
       .from("device_schedules")
       .update({
         last_run_at: now.toISOString(),
+        last_execution_mode: "manual",
         last_run_status: `error:${cmdRes.error.code}`,
       })
       .eq("id", schedule.id);
@@ -523,6 +542,7 @@ export async function runDeviceScheduleNow(
       last_run_at: now.toISOString(),
       next_run_at: nextRunIso,
       last_command_id: cmdRes.data.command.id,
+      last_execution_mode: "manual",
       last_run_status: cmdRes.data.command.status,
     })
     .eq("id", schedule.id)

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, LayoutGrid, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, Copy, LayoutGrid, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +52,21 @@ export function ProjectDashboardsView({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleDuplicate(dashboardId: string) {
+    setError(null);
+    const res = await fetch(
+      `/api/v1/projects/${projectId}/dashboards/${dashboardId}/duplicate`,
+      { method: "POST" }
+    );
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      setError(json.error?.message || "Could not duplicate dashboard.");
+      return;
+    }
+    setDashboards((prev) => [json.data as DashboardRow, ...prev]);
+    router.refresh();
   }
 
   async function handleDelete(dashboardId: string) {
@@ -174,15 +189,27 @@ export function ProjectDashboardsView({
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
                 {!projectArchived && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Delete ${dash.name}`}
-                    onClick={() => void handleDelete(dash.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5 text-muted hover:text-destructive" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={dashboards.length >= 5}
+                      aria-label={`Duplicate ${dash.name}`}
+                      onClick={() => void handleDuplicate(dash.id)}
+                    >
+                      <Copy className="h-3.5 w-3.5 text-secondary hover:text-foreground" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Delete ${dash.name}`}
+                      onClick={() => void handleDelete(dash.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-muted hover:text-destructive" />
+                    </Button>
+                  </div>
                 )}
               </CardContent>
             </Card>

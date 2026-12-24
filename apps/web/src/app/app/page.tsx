@@ -1,7 +1,9 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, Compass, FolderKanban, Plus, ShieldCheck } from "lucide-react";
+import { ArrowRight, Cpu, FolderKanban, Plus, ShieldCheck } from "lucide-react";
+import { WelcomeTour } from "@/components/onboarding/welcome-tour";
+import { getUserOnboardingState } from "@/lib/onboarding-profile";
 import { getProjectCountsForUser, listProjectsForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +23,7 @@ export default async function WorkspaceOverviewPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/app");
 
-  const [countsResult, recentResult, deviceCountRes] = await Promise.all([
+  const [countsResult, recentResult, deviceCountRes, onboardingState] = await Promise.all([
     getProjectCountsForUser(supabase, user.id),
     listProjectsForUser(supabase, user.id, { limit: 5 }),
     supabase
@@ -29,6 +31,7 @@ export default async function WorkspaceOverviewPage() {
       .select("*", { count: "exact", head: true })
       .neq("provisioning_status", "revoked")
       .eq("is_archived", false),
+    getUserOnboardingState(supabase, user.id),
   ]);
 
   const counts = countsResult.success
@@ -54,8 +57,8 @@ export default async function WorkspaceOverviewPage() {
             href="/app/onboarding"
             className={buttonVariants({ variant: "secondary", size: "md" })}
           >
-            <Compass className="h-4 w-4" aria-hidden="true" />
-            Setup Wizard
+            <Cpu className="h-4 w-4" aria-hidden="true" />
+            Add device
           </Link>
           <Link
             href="/app/projects?new=1"
@@ -66,6 +69,8 @@ export default async function WorkspaceOverviewPage() {
           </Link>
         </div>
       </div>
+
+      <WelcomeTour initialState={onboardingState} hasProjects={counts.total > 0} />
 
       {/* Real Database Counts + Honest Upcoming Module Status */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -144,7 +149,7 @@ export default async function WorkspaceOverviewPage() {
               href="/app/onboarding"
               className={buttonVariants({ variant: "primary", size: "md" })}
             >
-              Launch Setup Wizard
+              Add First Device (Guided)
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link

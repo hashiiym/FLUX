@@ -166,11 +166,11 @@ export function DeviceManager({
 
         <div className="flex flex-wrap gap-2">
           <Link
-            href={`/app/projects/${projectId}/onboarding?step=4`}
+            href={`/app/projects/${projectId}/onboarding`}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-foreground hover:border-brand/50 hover:bg-elevated"
           >
             <Usb className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-            Connect ESP32 via USB / Flash Firmware
+            Guided Add Device
           </Link>
           {!projectArchived && !showForm && (
             <Button
@@ -216,12 +216,12 @@ export function DeviceManager({
           <p className="font-mono text-[10px] uppercase text-accent-text">Step 03 · Connect</p>
           <p className="mt-0.5 font-medium text-foreground">Flash via USB or FluxClient SDK</p>
           <p className="mt-0.5 text-secondary">
-            Open the{" "}
+            Open{" "}
             <Link
               href={`/app/projects/${projectId}/onboarding`}
               className="text-brand underline underline-offset-2"
             >
-              Setup Wizard
+              Guided Device Setup
             </Link>{" "}
             for Browser USB flashing,{" "}
             <Link href="/docs" className="text-brand underline underline-offset-2">

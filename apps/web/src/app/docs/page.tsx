@@ -55,8 +55,16 @@ export default function DocsPage() {
               </p>
               <p>
                 <strong className="text-foreground">Planned Roadmap:</strong> Secure OTA firmware
-                updates, cloud Arduino sketch compilation, and expanded board targets.
+                updates and expanded non-ESP32 board targets.
               </p>
+              <div className="pt-1">
+                <Link
+                  href="/app/onboarding"
+                  className="inline-flex h-8 items-center rounded-md border border-border bg-elevated px-3 text-xs font-medium text-foreground hover:border-brand/50"
+                >
+                  Open Guided Device Setup &rarr;
+                </Link>
+              </div>
             </CardContent>
           </Card>
 

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
-  Compass,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -18,6 +17,7 @@ import {
 import { logoutAction } from "@/app/actions/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AlertBellMenu } from "@/components/workspace/alert-bell-menu";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +29,6 @@ interface WorkspaceShellProps {
 
 const ACTIVE_NAV = [
   { href: "/app", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/app/onboarding", label: "Setup Wizard", icon: Compass, exact: false },
   { href: "/app/projects", label: "Projects", icon: FolderKanban, exact: false },
   { href: "/app/settings", label: "Settings", icon: Settings, exact: false },
 ];
@@ -155,14 +154,14 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
       <div className="space-y-2 border-t border-border p-2.5">
         <Link
           href="/docs"
-          title={!isMobile && collapsed ? "Docs" : undefined}
+          title={!isMobile && collapsed ? "Help & Docs" : undefined}
           className={cn(
             "flex items-center gap-3 rounded-md px-2.5 py-2 text-sm text-secondary hover:bg-elevated hover:text-foreground",
             !isMobile && collapsed && "justify-center px-2"
           )}
         >
           <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {(isMobile || !collapsed) && <span>Docs</span>}
+          {(isMobile || !collapsed) && <span>Help &amp; Docs</span>}
         </Link>
 
         <form action={logoutAction}>
@@ -233,6 +232,7 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
               <p className="text-xs font-medium text-foreground">{displayName}</p>
               <p className="font-mono text-[11px] text-muted">{email}</p>
             </div>
+            <AlertBellMenu />
             <ThemeToggle />
           </div>
         </header>

@@ -8,6 +8,7 @@ import {
   Archive,
   Ban,
   Check,
+  Code2,
   Copy,
   KeyRound,
   RefreshCw,
@@ -542,13 +543,22 @@ export function DeviceDetailView({
             Refresh
           </Button>
           {device.hardware_type !== "virtual_simulator" && (
-            <Link
-              href={`/app/projects/${projectId}/onboarding?deviceId=${device.id}&step=4`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-95"
-            >
-              <Usb className="h-3.5 w-3.5" aria-hidden="true" />
-              Connect ESP32 via USB
-            </Link>
+            <>
+              <Link
+                href={`/app/projects/${projectId}/firmware?deviceId=${device.id}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-foreground hover:border-brand/50 hover:bg-elevated"
+              >
+                <Code2 className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                Firmware Studio
+              </Link>
+              <Link
+                href={`/app/projects/${projectId}/onboarding?deviceId=${device.id}&step=4`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-95"
+              >
+                <Usb className="h-3.5 w-3.5" aria-hidden="true" />
+                Connect ESP32 via USB
+              </Link>
+            </>
           )}
         </div>
       </div>

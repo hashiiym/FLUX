@@ -121,6 +121,68 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
+  // Dispatch any safe condition-to-action queued commands via EMQX REST if configured on Edge
+  const restUrl = Deno.env.get("EMQX_REST_API_URL");
+  const restKey = Deno.env.get("EMQX_REST_API_KEY");
+  const restSecret = Deno.env.get("EMQX_REST_API_SECRET");
+  if (restUrl && restKey && restSecret) {
+    const { data: queuedExecs } = await admin
+      .from("automation_executions")
+      .select("id, command_id")
+      .eq("status", "action_queued")
+      .not("command_id", "is", null)
+      .gte("created_at", new Date(Date.now() - 10000).toISOString())
+      .limit(5);
+
+    for (const exec of queuedExecs ?? []) {
+      const { data: cmd } = await admin
+        .from("commands")
+        .select("id, device_id, channel_key, requested_value, expires_at")
+        .eq("id", exec.command_id)
+        .eq("status", "queued")
+        .maybeSingle();
+
+      if (!cmd) continue;
+      const endpoint = `${restUrl.replace(/\/+$/, "")}/publish`;
+      const auth = btoa(`${restKey}:${restSecret}`);
+      try {
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Basic ${auth}`,
+          },
+          body: JSON.stringify({
+            topic: `flux/v1/devices/${cmd.device_id}/commands`,
+            qos: 1,
+            retain: false,
+            payload: JSON.stringify({
+              schema_version: 1,
+              command_id: cmd.id,
+              channel: cmd.channel_key,
+              value: cmd.requested_value,
+              expires_at: cmd.expires_at,
+            }),
+          }),
+        });
+        await admin.rpc("mark_device_command_dispatch", {
+          p_command_id: cmd.id,
+          p_success: resp.ok,
+          p_error_code: resp.ok ? null : `HTTP_${resp.status}`,
+        });
+        await admin
+          .from("automation_executions")
+          .update({ status: resp.ok ? "action_dispatched" : "failed" })
+          .eq("id", exec.id);
+      } catch {
+        await admin
+          .from("automation_executions")
+          .update({ status: "failed", message: "Broker dispatch network error." })
+          .eq("id", exec.id);
+      }
+    }
+  }
+
   console.info("[ingest-telemetry] accepted", {
     deviceId: parsed.data.deviceId,
     duplicate: Boolean(resObj.duplicate),
