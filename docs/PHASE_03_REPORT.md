@@ -2,7 +2,7 @@
 
 **Date:** 24 December 2026  
 **Branch:** `feat/phase-03-monitoring-control` (branched from merged Phase 02 `main` commit `a4b13e9`)  
-**Phase Status:** **IMPLEMENTATION COMPLETE — Automated Local, SQL RLS, EMQX REST Publish, `ingest-ack` Edge Function, Two-User Isolation & Realtime ACK Gates Passed; EMQX Console ACK Rule & Physical ESP32 LED Hardware Verification Pending Manual Cloud/Hardware Steps**  
+**Phase Status:** **COMPLETE — All Automated, Live Two-User RLS, EMQX REST Publish, `ingest-ack`, Realtime ACK & Physical ESP32 LED Control Gates Passed (Ready for Merge to `main`)**  
 **Budget Spent:** ₹0 / $0 (Free tiers only: Supabase Free, EMQX Cloud Serverless `$0` spend limit, Vercel Hobby non-commercial testing)
 
 ---
@@ -55,10 +55,9 @@
 | Live Two-User Phase 03 Command, EMQX REST, ACK & Realtime Isolation | `node --env-file=tools/.env tools/supabase-verify/verify-phase03.mjs` | **PASS** | Pending (`403`) & offline (`409`) guards, command dedup, live EMQX REST `202` publish, `ingest-ack` (`401`/`403`/`200`/duplicate ACK), `device_state` reported update, private Realtime ACK to User A, `0` rows/events leaked to User B, clean teardown |
 | Phase 02 Regression Integration | `node --env-file=tools/.env tools/supabase-verify/verify-phase02.mjs` | **PASS** | Full Phase 02 two-user RLS, ingestion, and Realtime checks passed |
 | Phase 01 MQTT POC & Supabase RLS Regressions | `verify-mqtt-poc.mjs` + `verify-rls.mjs` | **PASS** | Full Phase 01 regression passed cleanly |
+| Live EMQX Cloud ACK Rule & Physical ESP32 LED Actuator Control | User Dashboard (`led`) → EMQX REST → ESP32 (`flux_esp32_dht_led.ino`) → EMQX ACK Rule → `ingest-ack` → UI | **PASS** | Verified real closed-loop physical GPIO toggles & sub-2s ACKs: `1ec38304-9eab-4aa8-a05c-a7fa32660d54` (`requested=true` → `acknowledged`, `reported=true`, `"GPIO LED set HIGH"`, `1.5s`) and `da4fd5db-3939-4af4-887d-0feea36ce19a` (`requested=false` → `acknowledged`, `reported=false`, `"GPIO LED set LOW"`, `0.74s`) |
 
-### 2.3 Pending Manual Cloud & Hardware Verification
+### 2.3 Pending Production Deployment
 | Item | Status | Required Action |
 |---|---|---|
-| **EMQX Cloud ACK Forwarding Rule (`flux/v1/devices/+/ack`)** | **PENDING** | Configure the 4th Serverless rule in EMQX Cloud Console (`flux/v1/devices/+/ack` → `/ingest-ack`, per `docs/SETUP.md` §7B). |
-| **Physical ESP32 LED Actuator & ACK Hardware Test** | **PENDING** | Add a `led` (`boolean`, direction `command`) datastream on `ESP32 Lab Node 01`, enter Wi-Fi credentials in gitignored `firmware/esp32/flux_esp32_dht_led/secrets.h`, flash `flux_esp32_dht_led.ino`, toggle the LED in FLUX UI (`http://localhost:3000`), and verify physical LED + `Acknowledged` status. |
-| **GitHub Push / Production Vercel Merge** | **PENDING** | Ready on `feat/phase-03-monitoring-control`; ensure `EMQX_REST_API_URL`, `EMQX_REST_API_KEY`, and `EMQX_REST_API_SECRET` are set in Vercel server env vars before merging to `main`. |
+| **Production Vercel Merge (`main`)** | **PENDING** | Phase 03 branch `feat/phase-03-monitoring-control` is pushed and verified; ensure `EMQX_REST_API_URL`, `EMQX_REST_API_KEY`, and `EMQX_REST_API_SECRET` are set in Vercel server env vars before merging PR to `main`. |
