@@ -15,6 +15,13 @@ export type DeviceLastStatus = "unknown" | "online" | "offline";
 export type DatastreamDataType = "integer" | "float" | "boolean" | "string";
 export type DatastreamDirection = "telemetry" | "command" | "reported_state";
 export type UsageScopeType = "global" | "project" | "device";
+export type CommandStatus =
+  | "queued"
+  | "published"
+  | "acknowledged"
+  | "failed"
+  | "rejected"
+  | "timed_out";
 
 export interface Database {
   public: {
@@ -290,6 +297,8 @@ export interface Database {
           scope_id: string;
           telemetry_batches: number;
           status_events: number;
+          command_events: number;
+          ack_events: number;
           rejected_events: number;
           payload_bytes: number;
           updated_at: string;
@@ -300,6 +309,8 @@ export interface Database {
           scope_id: string;
           telemetry_batches?: number;
           status_events?: number;
+          command_events?: number;
+          ack_events?: number;
           rejected_events?: number;
           payload_bytes?: number;
           updated_at?: string;
@@ -310,8 +321,109 @@ export interface Database {
           scope_id?: string;
           telemetry_batches?: number;
           status_events?: number;
+          command_events?: number;
+          ack_events?: number;
           rejected_events?: number;
           payload_bytes?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      dashboards: {
+        Row: {
+          id: string;
+          project_id: string;
+          name: string;
+          description: string;
+          layout_version: number;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          name: string;
+          description?: string;
+          layout_version?: number;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          name?: string;
+          description?: string;
+          layout_version?: number;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      commands: {
+        Row: {
+          id: string;
+          project_id: string;
+          device_id: string;
+          datastream_id: string;
+          requested_by: string;
+          idempotency_key: string | null;
+          channel_key: string;
+          requested_value: Json;
+          reported_value: Json | null;
+          status: CommandStatus;
+          ttl_seconds: number;
+          issued_at: string;
+          expires_at: string;
+          published_at: string | null;
+          acknowledged_at: string | null;
+          ack_message: string;
+          error_code: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          device_id: string;
+          datastream_id: string;
+          requested_by: string;
+          idempotency_key?: string | null;
+          channel_key: string;
+          requested_value: Json;
+          reported_value?: Json | null;
+          status?: CommandStatus;
+          ttl_seconds?: number;
+          issued_at?: string;
+          expires_at: string;
+          published_at?: string | null;
+          acknowledged_at?: string | null;
+          ack_message?: string;
+          error_code?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          device_id?: string;
+          datastream_id?: string;
+          requested_by?: string;
+          idempotency_key?: string | null;
+          channel_key?: string;
+          requested_value?: Json;
+          reported_value?: Json | null;
+          status?: CommandStatus;
+          ttl_seconds?: number;
+          issued_at?: string;
+          expires_at?: string;
+          published_at?: string | null;
+          acknowledged_at?: string | null;
+          ack_message?: string;
+          error_code?: string | null;
+          created_at?: string;
           updated_at?: string;
         };
         Relationships: [];
@@ -335,6 +447,28 @@ export interface Database {
         Args: { p_device_id: string };
         Returns: boolean;
       };
+      expire_overdue_commands: {
+        Args: { p_device_id: string };
+        Returns: number;
+      };
+      create_device_command: {
+        Args: {
+          p_device_id: string;
+          p_channel_key: string;
+          p_value: Json;
+          p_ttl_seconds?: number;
+          p_idempotency_key?: string | null;
+        };
+        Returns: Json;
+      };
+      mark_device_command_dispatch: {
+        Args: {
+          p_command_id: string;
+          p_success: boolean;
+          p_error_code?: string | null;
+        };
+        Returns: Database["public"]["Tables"]["commands"]["Row"];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -349,3 +483,5 @@ export type DatastreamRow = Database["public"]["Tables"]["datastreams"]["Row"];
 export type TelemetryRow = Database["public"]["Tables"]["telemetry"]["Row"];
 export type DeviceStateRow = Database["public"]["Tables"]["device_state"]["Row"];
 export type UsageDailyRow = Database["public"]["Tables"]["usage_daily"]["Row"];
+export type DashboardRow = Database["public"]["Tables"]["dashboards"]["Row"];
+export type CommandRow = Database["public"]["Tables"]["commands"]["Row"];

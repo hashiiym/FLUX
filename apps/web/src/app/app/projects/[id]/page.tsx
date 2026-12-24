@@ -126,7 +126,22 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
             </Card>
           </Link>
 
-          {UPCOMING_MODULES.slice(1).map((mod) => {
+          <Link href={`/app/projects/${project.id}/dashboards`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <LayoutGrid className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Phase 03</Badge>
+                </div>
+                <CardTitle className="text-sm">Dashboards &amp; Control</CardTitle>
+                <CardDescription className="text-xs">
+                  Monitor bounded telemetry history and send acknowledged actuator commands.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          {UPCOMING_MODULES.slice(2).map((mod) => {
             const Icon = mod.icon;
             return (
               <Card key={mod.title} className="opacity-80">

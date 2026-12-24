@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Cpu, GitBranch, Settings } from "lucide-react";
+import { Cpu, GitBranch, LayoutGrid, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function ProjectSubnav({ projectId }: { projectId: string }) {
@@ -14,6 +14,7 @@ export function ProjectSubnav({ projectId }: { projectId: string }) {
     { href: base, label: "Overview", icon: Settings, exact: true },
     { href: `${base}/devices`, label: "Devices", icon: Cpu, exact: false },
     { href: `${base}/datastreams`, label: "Datastreams", icon: GitBranch, exact: false },
+    { href: `${base}/dashboards`, label: "Dashboards", icon: LayoutGrid, exact: false },
   ];
 
   return (

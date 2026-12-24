@@ -17,6 +17,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import type {
+  CommandRow,
   DatastreamRow,
   DeviceRow,
   DeviceStateRow,
@@ -26,8 +27,12 @@ import type {
 } from "@/types/database";
 import { computeDeviceConnectivity } from "@/lib/connectivity";
 import { HARDWARE_LABELS, HARDWARE_TYPES } from "@/lib/iot-validation";
+import type { TelemetryRange } from "@/lib/phase03-validation";
 import type { ProvisioningBundle } from "@/lib/provisioning-adapter";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import type { ChannelHistorySeries } from "@/lib/telemetry-history-service";
+import { CommandControlPanel } from "@/components/monitoring/command-control-panel";
+import { TelemetryLineChart } from "@/components/monitoring/telemetry-line-chart";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +45,8 @@ interface DeviceDetailViewProps {
   initialStates: DeviceStateRow[];
   initialTelemetry: Pick<TelemetryRow, "id" | "message_id" | "recorded_at" | "received_at" | "values">[];
   initialUsage: UsageDailyRow | null;
+  initialCommands: CommandRow[];
+  initialHistorySeries: ChannelHistorySeries[];
   provisioningBundle: ProvisioningBundle;
 }
 
@@ -84,6 +91,8 @@ export function DeviceDetailView({
   initialStates,
   initialTelemetry,
   initialUsage,
+  initialCommands,
+  initialHistorySeries,
   provisioningBundle,
 }: DeviceDetailViewProps) {
   const router = useRouter();
@@ -91,6 +100,11 @@ export function DeviceDetailView({
   const [datastreams, setDatastreams] = useState<DatastreamRow[]>(initialDatastreams);
   const [states, setStates] = useState<DeviceStateRow[]>(initialStates);
   const [recentTelemetry, setRecentTelemetry] = useState(initialTelemetry);
+  const [commands, setCommands] = useState<CommandRow[]>(initialCommands);
+  const [historyRange, setHistoryRange] = useState<TelemetryRange>("24h");
+  const [historySeries, setHistorySeries] = useState<ChannelHistorySeries[]>(initialHistorySeries);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [realtimeStatus, setRealtimeStatus] = useState<
@@ -131,15 +145,48 @@ export function DeviceDetailView({
     return map;
   }, [states]);
 
+  const loadHistory = useCallback(
+    async (targetRange: TelemetryRange) => {
+      setLoadingHistory(true);
+      setHistoryError(null);
+      try {
+        const res = await fetch(
+          `/api/v1/devices/${device.id}/telemetry?range=${targetRange}`,
+          { cache: "no-store" }
+        );
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          setHistoryError(json.error?.message || "Unable to load telemetry history.");
+          return;
+        }
+        setHistorySeries((json.data?.series ?? []) as ChannelHistorySeries[]);
+      } catch {
+        setHistoryError("Network error while loading telemetry history.");
+      } finally {
+        setLoadingHistory(false);
+      }
+    },
+    [device.id]
+  );
+
+  const upsertCommand = useCallback((cmd: CommandRow) => {
+    setCommands((prev) => {
+      const idx = prev.findIndex((c) => c.id === cmd.id);
+      if (idx === -1) return [cmd, ...prev].slice(0, 25);
+      return prev.map((c) => (c.id === cmd.id ? cmd : c));
+    });
+  }, []);
+
   const refreshState = useCallback(async () => {
     setPollingLoading(true);
     setPollError(null);
     try {
-      const res = await fetch(`/api/v1/devices/${device.id}/state`, {
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
+      const [stateRes, cmdRes] = await Promise.all([
+        fetch(`/api/v1/devices/${device.id}/state`, { cache: "no-store" }),
+        fetch(`/api/v1/devices/${device.id}/commands?limit=25`, { cache: "no-store" }),
+      ]);
+      const json = await stateRes.json();
+      if (!stateRes.ok || !json.success) {
         setPollError(json.error?.message || "Unable to refresh device state.");
         return;
       }
@@ -147,13 +194,20 @@ export function DeviceDetailView({
       setDatastreams(json.data.datastreams);
       setStates(json.data.states);
       setRecentTelemetry(json.data.recentTelemetry);
+      if (cmdRes.ok) {
+        const cmdJson = await cmdRes.json().catch(() => null);
+        if (cmdJson?.success && Array.isArray(cmdJson.data)) {
+          setCommands(cmdJson.data as CommandRow[]);
+        }
+      }
       setNowMs(Date.now());
+      void loadHistory(historyRange);
     } catch {
       setPollError("Network error while refreshing device state.");
     } finally {
       setPollingLoading(false);
     }
-  }, [device.id]);
+  }, [device.id, historyRange, loadHistory]);
 
   // Periodic connectivity staleness clock (10s)
   useEffect(() => {
@@ -243,6 +297,22 @@ export function DeviceDetailView({
             }
           }
         )
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "commands",
+            filter: `device_id=eq.${device.id}`,
+          },
+          (payload) => {
+            const nextCmd = payload.new as CommandRow | undefined;
+            if (nextCmd?.id) {
+              upsertCommand(nextCmd);
+              setNowMs(Date.now());
+            }
+          }
+        )
         .on("system", {}, (msg) => {
           if (cancelled) return;
           if (msg?.status === "error") {
@@ -271,7 +341,7 @@ export function DeviceDetailView({
         void supabase.removeChannel(activeChannel);
       }
     };
-  }, [device.id, refreshState]);
+  }, [device.id, refreshState, upsertCommand]);
 
   // Bounded polling fallback when Realtime is unavailable or as safety sync
   useEffect(() => {
@@ -552,6 +622,31 @@ export function DeviceDetailView({
           </div>
         )}
       </section>
+
+      {/* Phase 03: Bounded Historical Telemetry Charts */}
+      <TelemetryLineChart
+        series={historySeries}
+        range={historyRange}
+        onRangeChange={(nextRange) => {
+          setHistoryRange(nextRange);
+          void loadHistory(nextRange);
+        }}
+        onRefresh={() => void loadHistory(historyRange)}
+        loading={loadingHistory}
+        error={historyError}
+      />
+
+      {/* Phase 03: Actuator Control & ACK Lifecycle */}
+      <CommandControlPanel
+        projectId={projectId}
+        device={device}
+        connectivity={connectivity}
+        datastreams={datastreams}
+        states={states}
+        commands={commands}
+        nowMs={nowMs}
+        onCommandUpdated={upsertCommand}
+      />
 
       {/* Provisioning, Connection Info & Broker Verification */}
       <div className="grid gap-6 lg:grid-cols-12">
