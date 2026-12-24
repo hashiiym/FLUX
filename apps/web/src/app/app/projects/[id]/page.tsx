@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Cpu, GitBranch, LayoutGrid, Terminal } from "lucide-react";
+import { ArrowLeft, Cpu, GitBranch, History, LayoutGrid, Terminal } from "lucide-react";
 import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { ProjectDetailControls } from "@/components/workspace/project-detail-controls";
 import { getProjectByIdForUser } from "@/lib/projects-service";
@@ -136,6 +136,21 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
                 <CardTitle className="text-sm">Dashboards &amp; Control</CardTitle>
                 <CardDescription className="text-xs">
                   Monitor bounded telemetry history and send acknowledged actuator commands.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/telemetry`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader>
+                <div className="mb-1 flex items-center justify-between">
+                  <History className="h-4 w-4 text-brand" aria-hidden="true" />
+                  <Badge variant="success">Phase 04</Badge>
+                </div>
+                <CardTitle className="text-sm">Telemetry Explorer</CardTitle>
+                <CardDescription className="text-xs">
+                  Inspect bounded 1H/24H/7D batches, summary stats, and export CSV files.
                 </CardDescription>
               </CardHeader>
             </Card>

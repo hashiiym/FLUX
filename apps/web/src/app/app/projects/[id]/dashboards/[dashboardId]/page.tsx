@@ -11,6 +11,7 @@ import { listDevicesForProject } from "@/lib/devices-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getDeviceTelemetryHistory } from "@/lib/telemetry-history-service";
+import { listWidgetsForDashboard } from "@/lib/widgets-service";
 
 export const metadata = {
   title: "Monitoring Dashboard",
@@ -30,10 +31,11 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
   } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=/app/projects/${id}/dashboards/${dashboardId}`);
 
-  const [projectRes, dashRes, devicesRes] = await Promise.all([
+  const [projectRes, dashRes, devicesRes, widgetsRes] = await Promise.all([
     getProjectByIdForUser(supabase, id),
     getDashboardByIdForProject(supabase, id, dashboardId),
     listDevicesForProject(supabase, id),
+    listWidgetsForDashboard(supabase, id, dashboardId),
   ]);
 
   if (!projectRes.success || !dashRes.success) {
@@ -43,11 +45,17 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
   const devices = devicesRes.success ? devicesRes.data.filter((d) => !d.is_archived) : [];
   const snapshots = await Promise.all(
     devices.map(async (device) => {
-      const [streamsRes, statesRes, cmdsRes, histRes] = await Promise.all([
+      const [streamsRes, statesRes, cmdsRes, histRes, telRes] = await Promise.all([
         listDatastreamsForDevice(supabase, id, device.id),
         getDeviceLatestState(supabase, device.id),
         listDeviceCommands(supabase, device.id, 15),
         getDeviceTelemetryHistory(supabase, device.id, { range: "24h" }),
+        supabase
+          .from("telemetry")
+          .select("id, message_id, recorded_at, values")
+          .eq("device_id", device.id)
+          .order("received_at", { ascending: false })
+          .limit(8),
       ]);
       return {
         device,
@@ -55,6 +63,7 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
         states: statesRes.success ? statesRes.data : [],
         commands: cmdsRes.success ? cmdsRes.data : [],
         historySeries: histRes.success ? histRes.data.series : [],
+        recentTelemetry: telRes.data ?? [],
       };
     })
   );
@@ -79,6 +88,7 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
       <DashboardDetailView
         projectId={id}
         dashboard={dashRes.data}
+        initialWidgets={widgetsRes.success ? widgetsRes.data : []}
         initialSnapshots={snapshots}
       />
     </div>

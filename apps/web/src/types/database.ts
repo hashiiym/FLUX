@@ -22,6 +22,16 @@ export type CommandStatus =
   | "failed"
   | "rejected"
   | "timed_out";
+export type WidgetType =
+  | "value"
+  | "gauge"
+  | "line_chart"
+  | "switch"
+  | "button"
+  | "slider"
+  | "status"
+  | "text"
+  | "terminal";
 
 export interface Database {
   public: {
@@ -428,6 +438,45 @@ export interface Database {
         };
         Relationships: [];
       };
+      widgets: {
+        Row: {
+          id: string;
+          dashboard_id: string;
+          widget_type: WidgetType;
+          title: string;
+          bindings: Json;
+          config: Json;
+          layout: Json;
+          sort_order: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          dashboard_id: string;
+          widget_type: WidgetType;
+          title: string;
+          bindings?: Json;
+          config?: Json;
+          layout?: Json;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          dashboard_id?: string;
+          widget_type?: WidgetType;
+          title?: string;
+          bindings?: Json;
+          config?: Json;
+          layout?: Json;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -469,6 +518,13 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["commands"]["Row"];
       };
+      save_dashboard_widgets: {
+        Args: {
+          p_dashboard_id: string;
+          p_widgets: Json;
+        };
+        Returns: Database["public"]["Tables"]["widgets"]["Row"][];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -485,3 +541,4 @@ export type DeviceStateRow = Database["public"]["Tables"]["device_state"]["Row"]
 export type UsageDailyRow = Database["public"]["Tables"]["usage_daily"]["Row"];
 export type DashboardRow = Database["public"]["Tables"]["dashboards"]["Row"];
 export type CommandRow = Database["public"]["Tables"]["commands"]["Row"];
+export type WidgetRow = Database["public"]["Tables"]["widgets"]["Row"];

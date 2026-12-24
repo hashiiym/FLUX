@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Cpu, Wifi, WifiOff } from "lucide-react";
+import { Cpu, Pencil, Wifi, WifiOff } from "lucide-react";
 import { CommandControlPanel } from "@/components/monitoring/command-control-panel";
 import { TelemetryLineChart } from "@/components/monitoring/telemetry-line-chart";
+import { WidgetRenderer, type WidgetRuntimeContext } from "@/components/studio/widget-renderer";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { computeDeviceConnectivity } from "@/lib/connectivity";
@@ -17,6 +18,8 @@ import type {
   DatastreamRow,
   DeviceRow,
   DeviceStateRow,
+  TelemetryRow,
+  WidgetRow,
 } from "@/types/database";
 
 interface DeviceMonitorSnapshot {
@@ -25,17 +28,20 @@ interface DeviceMonitorSnapshot {
   states: DeviceStateRow[];
   commands: CommandRow[];
   historySeries: ChannelHistorySeries[];
+  recentTelemetry?: Pick<TelemetryRow, "id" | "message_id" | "recorded_at" | "values">[];
 }
 
 interface DashboardDetailViewProps {
   projectId: string;
   dashboard: DashboardRow;
+  initialWidgets?: WidgetRow[];
   initialSnapshots: DeviceMonitorSnapshot[];
 }
 
 export function DashboardDetailView({
   projectId,
   dashboard,
+  initialWidgets = [],
   initialSnapshots,
 }: DashboardDetailViewProps) {
   const [snapshots, setSnapshots] = useState<DeviceMonitorSnapshot[]>(initialSnapshots);
@@ -202,8 +208,7 @@ export function DashboardDetailView({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-2xl font-bold tracking-tight">{dashboard.name}</h2>
-            <Badge variant="success">Monitoring · Phase 03</Badge>
-            <Badge variant="default">Studio Edit · Ph 04</Badge>
+            <Badge variant="success">Studio · Phase 04</Badge>
           </div>
           {dashboard.description && (
             <p className="mt-1 text-sm text-secondary">{dashboard.description}</p>
@@ -211,6 +216,13 @@ export function DashboardDetailView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/app/projects/${projectId}/dashboards/${dashboard.id}/edit`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-95"
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            Edit in Studio
+          </Link>
           {snapshots.length > 0 && (
             <select
               aria-label="Select monitored device"
@@ -245,6 +257,65 @@ export function DashboardDetailView({
           </span>
         </div>
       </div>
+
+      {initialWidgets.length > 0 && (
+        <section aria-label="Configured dashboard widgets" className="space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {initialWidgets.map((w) => {
+              const b = (w.bindings ?? {}) as {
+                device_id?: string | null;
+                datastream_id?: string | null;
+              };
+              const l = (w.layout ?? {}) as { w?: number };
+              const snap = b.device_id
+                ? snapshots.find((s) => s.device.id === b.device_id) ?? null
+                : null;
+              const ds =
+                snap && b.datastream_id
+                  ? snap.datastreams.find((d) => d.id === b.datastream_id) ?? null
+                  : null;
+              const st =
+                snap && ds
+                  ? snap.states.find((s) => s.datastream_id === ds.id) ?? null
+                  : null;
+              const hist =
+                snap && ds
+                  ? snap.historySeries.find((h) => h.datastreamId === ds.id) ?? null
+                  : null;
+
+              const runtime: WidgetRuntimeContext = {
+                device: snap?.device ?? null,
+                datastream: ds,
+                state: st,
+                history: hist,
+                commands: snap?.commands ?? [],
+                recentTelemetry: snap?.recentTelemetry ?? [],
+              };
+
+              const span = Math.min(4, Math.max(1, Number(l.w) || 1));
+              const colClass =
+                span >= 4
+                  ? "lg:col-span-4 sm:col-span-2"
+                  : span === 3
+                    ? "lg:col-span-3 sm:col-span-2"
+                    : span === 2
+                      ? "lg:col-span-2 sm:col-span-2"
+                      : "col-span-1";
+
+              return (
+                <div key={w.id} className={colClass}>
+                  <WidgetRenderer
+                    widget={w}
+                    runtime={runtime}
+                    nowMs={nowMs}
+                    onCommandDispatched={upsertCommand}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {!activeSnapshot || !connectivity ? (
         <Card>
