@@ -59,10 +59,10 @@ export default function DocsPage() {
               </p>
               <div className="pt-1">
                 <Link
-                  href="/app/onboarding"
+                  href="/app/projects"
                   className="inline-flex h-8 items-center rounded-md border border-border bg-elevated px-3 text-xs font-medium text-foreground hover:border-brand/50"
                 >
-                  Open Guided Device Setup &rarr;
+                  Open Projects &amp; Firmware Studio &rarr;
                 </Link>
               </div>
             </CardContent>

@@ -166,11 +166,11 @@ export function DeviceManager({
 
         <div className="flex flex-wrap gap-2">
           <Link
-            href={`/app/projects/${projectId}/onboarding`}
+            href={`/app/projects/${projectId}/firmware`}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-foreground hover:border-brand/50 hover:bg-elevated"
           >
             <Usb className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-            Guided Add Device
+            Firmware Studio
           </Link>
           {!projectArchived && !showForm && (
             <Button
@@ -196,41 +196,84 @@ export function DeviceManager({
         </div>
       )}
 
-      {/* Clear 3-Step Device Onboarding Guide */}
-      <div className="grid gap-3 rounded-lg border border-border bg-surface/60 p-4 text-xs sm:grid-cols-3">
-        <div>
-          <p className="font-mono text-[10px] uppercase text-accent-text">Step 01 · Register</p>
-          <p className="mt-0.5 font-medium text-foreground">Issue Unique MQTT Identity</p>
-          <p className="mt-0.5 text-secondary">
-            Register hardware or a Virtual Simulator and copy the one-time broker password.
-          </p>
+      {/* Clean 3-Step Hardware Onboarding Section */}
+      <section aria-labelledby="connect-hardware-heading" className="rounded-lg border border-border bg-surface p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 id="connect-hardware-heading" className="font-display text-sm font-semibold text-foreground">
+            Connect your hardware
+          </h3>
+          <span className="text-xs text-muted">ESP32-WROOM or Virtual Simulator</span>
         </div>
-        <div>
-          <p className="font-mono text-[10px] uppercase text-accent-text">Step 02 · Authorize</p>
-          <p className="mt-0.5 font-medium text-foreground">Configure EMQX &amp; Verify</p>
-          <p className="mt-0.5 text-secondary">
-            Add the user &amp; 5 topic ACLs in EMQX Console, then verify TLS connectivity live.
-          </p>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="flex flex-col rounded-md border border-border bg-background/60 p-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-surface text-brand">
+                <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Step 01
+              </span>
+            </div>
+            <p className="mt-2.5 text-sm font-medium text-foreground">Register device</p>
+            <p className="mt-1 text-xs leading-relaxed text-secondary">
+              Create a device and generate its unique credentials.
+            </p>
+          </div>
+
+          <div className="flex flex-col rounded-md border border-border bg-background/60 p-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-surface text-brand">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Step 02
+              </span>
+            </div>
+            <p className="mt-2.5 text-sm font-medium text-foreground">Authorize</p>
+            <p className="mt-1 text-xs leading-relaxed text-secondary">
+              Configure MQTT permissions and verify connectivity.
+            </p>
+          </div>
+
+          <div className="flex flex-col rounded-md border border-border bg-background/60 p-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border bg-surface text-brand">
+                <Usb className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                Step 03
+              </span>
+            </div>
+            <p className="mt-2.5 text-sm font-medium text-foreground">Connect &amp; build</p>
+            <p className="mt-1 text-xs leading-relaxed text-secondary">
+              Flash firmware and provision your device through USB.
+            </p>
+          </div>
         </div>
-        <div>
-          <p className="font-mono text-[10px] uppercase text-accent-text">Step 03 · Connect</p>
-          <p className="mt-0.5 font-medium text-foreground">Flash via USB or FluxClient SDK</p>
-          <p className="mt-0.5 text-secondary">
-            Open{" "}
-            <Link
-              href={`/app/projects/${projectId}/onboarding`}
-              className="text-brand underline underline-offset-2"
-            >
-              Guided Device Setup
-            </Link>{" "}
-            for Browser USB flashing,{" "}
-            <Link href="/docs" className="text-brand underline underline-offset-2">
-              FluxClient 0.1.0
-            </Link>
-            , or Simulator tests.
-          </p>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border/70 pt-3 text-xs text-secondary">
+          <span className="text-muted">Developer workflows:</span>
+          <Link
+            href={`/app/projects/${projectId}/firmware`}
+            className="font-medium text-foreground hover:text-brand underline underline-offset-4 decoration-border hover:decoration-brand"
+          >
+            Firmware Studio &amp; Quick Setup
+          </Link>
+          <Link
+            href="/docs#sdk"
+            className="hover:text-foreground underline underline-offset-4 decoration-border"
+          >
+            FluxClient SDK / Arduino IDE
+          </Link>
+          <Link
+            href={`/app/projects/${projectId}/console`}
+            className="hover:text-foreground underline underline-offset-4 decoration-border"
+          >
+            Virtual Simulator
+          </Link>
         </div>
-      </div>
+      </section>
 
       {showForm && (
         <Card className="border-brand/40">

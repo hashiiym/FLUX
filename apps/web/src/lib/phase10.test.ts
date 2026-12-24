@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   HARDWARE_BUILDER_PRESETS,
@@ -136,5 +138,27 @@ describe("Phase 10 Cloud Firmware Studio & Hardware Builder", () => {
       layout: { w: 1, h: 1 },
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it("preserves credential-free dual-LED + RGB example firmware with required GPIOs and channels", () => {
+    const sketchPath = path.resolve(
+      process.cwd(),
+      "../../firmware/esp32/flux_esp32_dual_led_rgb/flux_esp32_dual_led_rgb.ino"
+    );
+    const content = fs.readFileSync(sketchPath, "utf8");
+    expect(scanSketchForEmbeddedCredentials([{ name: "flux_esp32_dual_led_rgb.ino", content }])).toEqual({
+      ok: true,
+    });
+    expect(content).toContain("#define PIN_LED_1 25");
+    expect(content).toContain("#define PIN_LED_2 26");
+    expect(content).toContain("#define PIN_RGB_R 27");
+    expect(content).toContain("#define PIN_RGB_G 32");
+    expect(content).toContain("#define PIN_RGB_B 13");
+    expect(content).toContain('"led_1"');
+    expect(content).toContain('"led_2"');
+    expect(content).toContain('"rgb"');
+    expect(content).toContain('"rssi_dbm"');
+    expect(content).toContain("FLUX_SET_CONFIG:");
+    expect(content).toContain("nvsRgbCommonAnode");
   });
 });

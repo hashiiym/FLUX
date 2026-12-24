@@ -14,47 +14,73 @@ Before implementing Cloud Firmware Studio, `@vercel/sandbox` (`vcpus: 2`, `4096 
 |---|---|---|
 | Base Snapshot Creation (`snap_194a140821d5c2037e10fa88004b`) | Contains `arduino-cli 1.6.1`, `esp32:esp32@3.1.1`, `FluxClient 0.1.0`, `PubSubClient 2.8.0`, `ArduinoJson 7.4.3`, `DHT 1.4.7`, `Adafruit Unified Sensor 1.2.0`, and pre-warmed core cache | **2.71 GB** (`2,909,920,547 B`) of **15 GB** lifetime limit (**18.1%**) |
 | Warm Compile from Snapshot (Synthetic ESP32 Sketch, `networkPolicy: "deny-all"`) | `2.26s` VM boot + `33.82s` compile + `2.53s` artifact fetch = **`38.60s` wall** (`62.3 CPU-s`, `1.01 MB` egress) | **0.43%** of 4 CPU-hours/mo per build; **0.012%** of 360 GB-hr/mo |
-| 4-Relay Hardware Builder Compile (`networkPolicy: "deny-all"`) | `exitCode: 0`, **`38.84s` wall** (`55.0 CPU-s`, `1.02 MB` egress), 4 segments (`1,058,752 B` total) | Uses 4 individual partition images (`0x1000`, `0x8000`, `0xe000`, `0x10000`) instead of `4 MB` `merged.bin` to stay comfortably below Vercel's 4.5 MB function payload limit |
+| 2-Relay + Bench LED & Dual-LED + RGB Compiles (`networkPolicy: "deny-all"`) | `exitCode: 0`, ~38–51s wall (`~48–55 CPU-s`), 4 verified flash partitions (`~1.05 MB` total) | Uses 4 partition images (`0x1000`, `0x8000`, `0xe000`, `0x10000`) instead of `4 MB` `merged.bin` to stay below Vercel's 4.5 MB function payload limit |
 | Intentional Compiler Error | `exitCode: 1` with full `arduino-cli` error lines returned cleanly | Sandbox immediately stopped & deleted after failure |
 
-### Hobby Quota Safeguards & Kill Switch
-- **Global Reserve Caps:** `platform_cloud_build_settings` enforces `monthly_global_cpu_ms_limit = 8,640,000` (2.4 of 4.0 CPU-hours = 40% reserve margin), `monthly_global_egress_bytes_limit = 12 GB` (of 20 GB), and `max_concurrent_global = 2` (of 10).
-- **Per-User Caps:** Default `10` builds/day and `30` builds/month via atomic PostgreSQL `reserve_cloud_build_job` advisory lock.
-- **Admin Kill Switch:** `platform_cloud_build_settings.cloud_compile_enabled = false` or `FLUX_CLOUD_COMPILE_DISABLED=1` immediately disables cloud compilation while keeping **Binary USB Flashing**, **Quick Setup**, **Dashboards**, and **Device Controls** active, displaying:  
-  `"Cloud build limit reached. You can still flash a compiled firmware file."`
-- **Secret Isolation:** [`scanSketchForEmbeddedCredentials`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/lib/cloud-compile.ts) rejects non-placeholder `WIFI_PASSWORD` and `FLUX_MQTT_PASSWORD` macros prior to sandbox creation; all compiler sandboxes execute with `networkPolicy: "deny-all"`.
-
 ---
 
-## 2. Implemented Deliverables
+## 2. Implemented Deliverables & UI Refinement
 
 1. **Companion-Free Cloud Firmware Studio ([`FirmwareStudioWorkspace`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/firmware/firmware-studio-workspace.tsx)):**
-   - **Quick Setup** mode: Hardware wiring overview, credential-free Web Serial firmware flashing (`WebFlashPanel`), local USB NVS Wi-Fi/MQTT provisioning, and direct dashboard launch.
-   - **Code Studio** mode: Removed local companion pairing/tokens/CLI prompts; integrated [`POST /api/v1/projects/[id]/firmware/compile`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/api/v1/projects/[id]/firmware/compile/route.ts) NDJSON log streaming (`maxDuration = 300`), multi-segment SHA-256 verified Web Serial flashing (`0x1000`, `0x8000`, `0xe000`, `0x10000`), compiled `.bin` download, pure Web Serial Monitor (`openWebSerialMonitor`), Arduino IDE ZIP export, and quota fallback modal.
-2. **Visual Hardware Builder & GPIO Engine ([`hardware-builder.ts`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/lib/hardware-builder.ts), [`HardwareBuilderView`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/hardware/hardware-builder-view.tsx)):**
-   - `/app/projects/[id]/hardware` + [`POST /api/v1/projects/[id]/hardware-mappings`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/api/v1/projects/[id]/hardware-mappings/route.ts).
-   - Supports **2-Relay + Bench LED** preset (`Relay 1 -> relay_1 -> GPIO 26`, `Relay 2 -> relay_2 -> GPIO 27`, `LED -> led -> GPIO 25`) alongside the **4-Relay Room Automation** preset (`Bedroom Light -> relay_1 -> GPIO 26`, `Fan -> relay_2 -> GPIO 27`, `Hall Light -> relay_3 -> GPIO 25`, `Bench Lamp -> relay_4 -> GPIO 33`), LED/PWM/RGB/DHT11/DHT22/Ultrasonic/Digital/ADC components, pre-latched active-low/high startup states, duplicate-pin & flash/input-only GPIO checks, automatic datastream/dashboard sync, and generated USB-NVS C++ firmware.
-3. **Dashboard Studio & Widget Redesign ([`DashboardStudioEditor`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/studio/dashboard-studio-editor.tsx), [`WidgetRenderer`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/studio/widget-renderer.tsx)):**
-   - Added editable widget icons (`WIDGET_ICON_OPTIONS`) and grid span sizing without disturbing underlying `device_id`/`datastream_id` bindings.
-   - Separated **Confirmed** state from **Requested / Pending ACK** indicators on switches and RGB controls; added reduced-motion-respecting CSS transitions on gauges, bars, and controls.
-4. **Product & UI Polish Audit:**
-   - Removed the redundant header `FLUX` badge pill in [`WorkspaceShell`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/workspace/workspace-shell.tsx), replaced standalone `Live Alerts` badge noise in [`AutomationsView`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/automations/automations-view.tsx), trimmed duplicate badges across landing/overview/project screens, and added `Hardware` cleanly to the contextual sidebar.
+   - **Quick Setup** & **Code Studio** backed by [`POST /api/v1/projects/[id]/firmware/compile`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/api/v1/projects/[id]/firmware/compile/route.ts) (`maxDuration = 300`, `networkPolicy: "deny-all"`), multi-segment SHA-256 verified Web Serial flashing, pure browser Web Serial Monitor (`openWebSerialMonitor`), compiled `.bin` download, Arduino IDE export, and graceful Hobby quota cutoff (`"Cloud build limit reached. You can still flash a compiled firmware file."`).
+2. **Visual Hardware Builder ([`hardware-builder.ts`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/lib/hardware-builder.ts), [`HardwareBuilderView`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/hardware/hardware-builder-view.tsx)):**
+   - Supports **2-Relay + Bench LED** (`GPIO 26, 27, 25`), **4-Relay Room Automation** (`GPIO 26, 27, 25, 33`), RGB PWM LEDs, DHT sensors, and custom GPIO mappings with pre-latched active-low/high startup states, flash/input-only/duplicate pin validation, datastream/dashboard sync, and generated USB-NVS C++ firmware.
+3. **Preserved Hardware Test Firmware ([`flux_esp32_dual_led_rgb.ino`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/firmware/esp32/flux_esp32_dual_led_rgb/flux_esp32_dual_led_rgb.ino)):**
+   - Credential-free example preserving today's bench configuration (`LED 1: GPIO 25`, `LED 2: GPIO 26`, `RGB R/G/B: GPIO 27/32/13`, channels `led_1`, `led_2`, `rgb`, `rssi_dbm`) with local USB NVS provisioning, TLS validation, 5 kHz LEDC PWM, common-anode/common-cathode toggle (`FLUX_RGB_COMMON_ANODE_DEFAULT` / NVS `anode`), and `FluxClient` ACKs.
+4. **Dashboard Studio & Devices Onboarding Polish:**
+   - Updated [`DeviceManager`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/devices/device-manager.tsx) with a clean three-step **Connect your hardware** section (`Step 01 — Register device`, `Step 02 — Authorize`, `Step 03 — Connect & build`), minimal Lucide icons, and developer links to Firmware Studio / Quick Setup, FluxClient SDK, and Virtual Simulator.
+   - Added editable widget icons, explicit Requested vs. Confirmed ACK state in [`WidgetRenderer`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/components/studio/widget-renderer.tsx), and `ChunkLoadError` reload recovery in [`error.tsx`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/app/error.tsx).
 
 ---
 
-## 3. Verification Results
+## 3. Observed Issues & Fixes
 
-| Check | Result |
-|---|---|
-| `npm --prefix apps/web run typecheck` | **PASS** (`0` TypeScript errors) |
-| `npm --prefix apps/web run lint` | **PASS** (`0` ESLint errors, `0` warnings) |
-| `npm --prefix apps/web test` | **PASS** (`28` test files, `99/99` unit tests incl. `phase10.test.ts` 2-Relay + LED & 4-Relay checks) |
-| `npm --prefix apps/web run build` | **PASS** (all routes incl. `/api/v1/projects/[id]/firmware/compile`, `/quota`, `/hardware-mappings`, `/hardware`) |
-| Live Vercel Sandbox 2-Relay + LED Compile | **PASS** (`exitCode: 0`, `50.5s`, `48.6 CPU-s`, `app: 1,055,520 B`, `sha256: 5dc8f885f70d...`) |
-| Live Vercel Sandbox 4-Relay Compile | **PASS** (`exitCode: 0`, `38.8s`, `55.0 CPU-s`, `1,058,752 B` across 4 verified flash partitions) |
-| Live Vercel Sandbox Intentional Error | **PASS** (`exitCode: 1`, `broken_pin_call` stderr returned cleanly) |
-| Playwright E2E Suite | **PASS** (`42/42` tests across `chromium-desktop` and `chromium-mobile` `360px`) |
-| Tracked Secret Audit | **PASS** (`git ls-files \| Select-String -Pattern '\.env\|secrets\.h$'` -> `.env.example` templates only) |
-| Supabase Migration (`20261225000014_phase10_cloud_build_and_hardware.sql`) | **PENDING USER CONFIRMATION** (`npx supabase db push --remote` blocked by agent-mode consent guardrail) |
-| Physical ESP32 (`COM6`) 2-Relay + LED Bench Verification | **PENDING PHYSICAL HARDWARE** (Web Serial flash of cloud binary, USB NVS provisioning, independent Toggle + ACK check on Relay 1 GPIO 26, Relay 2 GPIO 27, LED GPIO 25) |
-| Deferred Hardware Tests (4-Relay Hardware & RGB PWM LED) | **PENDING PHYSICAL HARDWARE (DEFERRED)** (4-relay hardware bench test & 3-channel RGB PWM physical verification deferred until additional hardware is connected) |
+1. **Web Serial & Multi-Segment Flashing Integration:**
+   - Cloud builds return 4 separate binary partitions (`0x1000` bootloader, `0x8000` partitions, `0xe000` `boot_app0.bin`, `0x10000` application binary) instead of a single `4 MB` merged image so serverless responses stay under Vercel's payload limit, verified by per-segment SHA-256 and `esptool-js` MD5 flash verification, while closing any open Web Serial Monitor reader lock cleanly before flashing.
+2. **Stale Next.js Build Manifest (`Loading chunk 2823 failed`):**
+   - A running `next start` process started before a subsequent `next build` served an outdated client chunk hash after rebuild; resolved by restarting port `3000` after builds and adding automatic `ChunkLoadError` reload recovery in [`error.tsx`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/app/app/error.tsx).
+
+---
+
+## 4. Verification Matrix
+
+### Automated Software & Cloud Build Checks (**PASS**)
+- `npm --prefix apps/web run typecheck` (`0` errors)
+- `npm --prefix apps/web run lint` (`0` errors, `0` warnings)
+- `npm --prefix apps/web test` (Vitest unit suite incl. [`phase10.test.ts`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/lib/phase10.test.ts))
+- `npm --prefix apps/web run build` (Next.js production build)
+- Playwright desktop & `360px` mobile E2E suite
+- Tracked secret audit (`git ls-files`)
+- Cloud firmware compilation (tested in Vercel Sandbox with `networkPolicy: "deny-all"`)
+- Cloud credential protection ([`scanSketchForEmbeddedCredentials`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/apps/web/src/lib/cloud-compile.ts))
+
+### Physical ESP32 Verification (**PASS** — Today's Bench Run)
+- Cloud firmware compilation (**PASS**)
+- Physical ESP32 browser flashing via Web Serial (**PASS**)
+- Firmware MD5 verification in `esptool-js` (**PASS**)
+- Cloud credential protection (**PASS**)
+
+### Remaining Verification Items (**PENDING**)
+- Firmware runtime confirmation (Serial Monitor boot verification after provisioning)
+- Local USB credential provisioning (Wi-Fi SSID/password, Device UUID, EMQX Root CA, MQTT password written to ESP32 NVS)
+- Wi-Fi and MQTT TLS connectivity verification (`MQTTS connected`)
+- Lighting dashboard configuration (`led_1`, `led_2`, `rgb`, `rssi_dbm` widgets)
+- Physical LED control (`GPIO 25`, `GPIO 26`)
+- RGB colour and brightness control (`GPIO 27, 32, 13`)
+- Command acknowledgements (Requested → Awaiting ACK → Confirmed state)
+- Physical relay testing (`2-Relay` on `GPIO 26/27` low-voltage bench load + deferred `4-Relay` preset)
+- Supabase Phase 10 migration push (`npx supabase db push --remote`) & final production deployment
+
+---
+
+## 5. Tomorrow's Hardware Verification Procedure
+
+1. Apply database migration and launch local server with Vercel OIDC token:
+   ```powershell
+   npx supabase db push --remote
+   node --env-file=apps/web/.env.vercel apps/web/node_modules/next/dist/bin/next start apps/web
+   ```
+2. Open **Firmware Studio** (or **Hardware Builder**), flash [`flux_esp32_dual_led_rgb.ino`](file:///c:/Users/hashi/OneDrive/Documents/FLUX/firmware/esp32/flux_esp32_dual_led_rgb/flux_esp32_dual_led_rgb.ino) (or **2-Relay + Bench LED** sketch) via **Flash USB** (if re-flashing), then open **Quick Setup → USB NVS Provisioning** to push your local Wi-Fi, Device UUID, MQTT credentials, and EMQX Root CA without storing secrets in cloud builds.
+3. Open **Serial Monitor** at `115200` baud to verify `[FLUX-BOOT]` / `MQTTS connected` runtime logs.
+4. On the **Lighting / Relay Dashboard**, toggle `led_1` (`GPIO 25`), `led_2` (`GPIO 26`), and `rgb` (`GPIO 27/32/13` color wheel + brightness) and verify physical outputs + Confirmed command ACKs; then switch wiring to the 2-channel low-voltage relay module (`GPIO 26`, `GPIO 27`) + status LED (`GPIO 25`) and verify independent relay clicks + ACKs.
+5. After all hardware gates pass, deploy preview/production on Vercel and complete final release review before merging `feat/phase-10-cloud-firmware-studio`.
