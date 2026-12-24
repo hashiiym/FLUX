@@ -31,12 +31,42 @@ export type WidgetType =
   | "slider"
   | "status"
   | "text"
-  | "terminal";
+  | "terminal"
+  | "rgb_control"
+  | "joystick"
+  | "numeric_input"
+  | "vertical_slider"
+  | "dropdown"
+  | "segmented"
+  | "momentary"
+  | "led_indicator"
+  | "progress_bar"
+  | "multi_chart"
+  | "event_list"
+  | "data_table";
 export type EventType = "telemetry" | "status" | "command" | "ack" | "log" | "system";
 export type EventSeverity = "info" | "warn" | "error";
 export type AutomationRuleType = "telemetry_threshold" | "device_offline";
 export type AutomationOperator = "gt" | "gte" | "lt" | "lte" | "eq";
 export type AlertSeverity = "info" | "warn" | "critical";
+
+export type OnboardingLifecycleStatus = "not_started" | "in_progress" | "skipped" | "completed";
+
+export interface SketchFileEntry {
+  name: string;
+  content: string;
+}
+
+export interface UserOnboardingState {
+  status: OnboardingLifecycleStatus;
+  step: number;
+  tourStep: number;
+  tourCompleted: boolean;
+  projectId: string | null;
+  deviceId: string | null;
+  dismissedAt: string | null;
+  completedAt: string | null;
+}
 
 export interface Database {
   public: {
@@ -46,6 +76,7 @@ export interface Database {
           id: string;
           display_name: string;
           avatar_url: string | null;
+          onboarding_state: UserOnboardingState;
           created_at: string;
           updated_at: string;
         };
@@ -53,6 +84,7 @@ export interface Database {
           id: string;
           display_name?: string;
           avatar_url?: string | null;
+          onboarding_state?: UserOnboardingState;
           created_at?: string;
           updated_at?: string;
         };
@@ -60,6 +92,7 @@ export interface Database {
           id?: string;
           display_name?: string;
           avatar_url?: string | null;
+          onboarding_state?: UserOnboardingState;
           created_at?: string;
           updated_at?: string;
         };
@@ -525,6 +558,12 @@ export interface Database {
           channel_key: string | null;
           operator: AutomationOperator | null;
           threshold_value: number | null;
+          hysteresis: number;
+          is_active_condition: boolean;
+          action_type: "alert_only" | "device_command";
+          action_device_id: string | null;
+          action_datastream_id: string | null;
+          action_value: Json | null;
           severity: AlertSeverity;
           cooldown_seconds: number;
           is_enabled: boolean;
@@ -542,6 +581,12 @@ export interface Database {
           channel_key?: string | null;
           operator?: AutomationOperator | null;
           threshold_value?: number | null;
+          hysteresis?: number;
+          is_active_condition?: boolean;
+          action_type?: "alert_only" | "device_command";
+          action_device_id?: string | null;
+          action_datastream_id?: string | null;
+          action_value?: Json | null;
           severity?: AlertSeverity;
           cooldown_seconds?: number;
           is_enabled?: boolean;
@@ -559,6 +604,12 @@ export interface Database {
           channel_key?: string | null;
           operator?: AutomationOperator | null;
           threshold_value?: number | null;
+          hysteresis?: number;
+          is_active_condition?: boolean;
+          action_type?: "alert_only" | "device_command";
+          action_device_id?: string | null;
+          action_datastream_id?: string | null;
+          action_value?: Json | null;
           severity?: AlertSeverity;
           cooldown_seconds?: number;
           is_enabled?: boolean;
@@ -621,6 +672,8 @@ export interface Database {
           channel_key: string;
           target_value: Json;
           interval_minutes: number;
+          timezone: string;
+          last_execution_mode: "manual" | "cron_dispatch" | null;
           is_enabled: boolean;
           safety_acknowledged: boolean;
           next_run_at: string;
@@ -640,6 +693,8 @@ export interface Database {
           channel_key: string;
           target_value: Json;
           interval_minutes?: number;
+          timezone?: string;
+          last_execution_mode?: "manual" | "cron_dispatch" | null;
           is_enabled?: boolean;
           safety_acknowledged?: boolean;
           next_run_at?: string;
@@ -659,12 +714,157 @@ export interface Database {
           channel_key?: string;
           target_value?: Json;
           interval_minutes?: number;
+          timezone?: string;
+          last_execution_mode?: "manual" | "cron_dispatch" | null;
           is_enabled?: boolean;
           safety_acknowledged?: boolean;
           next_run_at?: string;
           last_run_at?: string | null;
           last_command_id?: string | null;
           last_run_status?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      automation_executions: {
+        Row: {
+          id: number;
+          project_id: string;
+          rule_id: string | null;
+          device_id: string | null;
+          status:
+            | "triggered"
+            | "action_queued"
+            | "action_dispatched"
+            | "suppressed_cooldown"
+            | "suppressed_hysteresis"
+            | "failed";
+          trigger_value: number | null;
+          command_id: string | null;
+          message: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: never;
+          project_id: string;
+          rule_id?: string | null;
+          device_id?: string | null;
+          status: string;
+          trigger_value?: number | null;
+          command_id?: string | null;
+          message?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: never;
+          status?: string;
+          message?: string;
+        };
+        Relationships: [];
+      };
+      notification_preferences: {
+        Row: {
+          user_id: string;
+          in_app_enabled: boolean;
+          browser_push_opt_in: boolean;
+          min_severity: AlertSeverity;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          in_app_enabled?: boolean;
+          browser_push_opt_in?: boolean;
+          min_severity?: AlertSeverity;
+          updated_at?: string;
+        };
+        Update: {
+          in_app_enabled?: boolean;
+          browser_push_opt_in?: boolean;
+          min_severity?: AlertSeverity;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      firmware_sketches: {
+        Row: {
+          id: string;
+          project_id: string;
+          device_id: string | null;
+          name: string;
+          board_fqbn: "esp32:esp32:esp32";
+          files: SketchFileEntry[];
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          device_id?: string | null;
+          name: string;
+          board_fqbn?: "esp32:esp32:esp32";
+          files?: SketchFileEntry[];
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          device_id?: string | null;
+          name?: string;
+          board_fqbn?: "esp32:esp32:esp32";
+          files?: SketchFileEntry[];
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      device_templates: {
+        Row: {
+          id: string;
+          project_id: string;
+          name: string;
+          description: string;
+          category: string;
+          hardware_type: HardwareType;
+          datastreams_spec: Json;
+          widgets_spec: Json;
+          firmware_example: string | null;
+          version: number;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          name: string;
+          description?: string;
+          category?: string;
+          hardware_type?: HardwareType;
+          datastreams_spec?: Json;
+          widgets_spec?: Json;
+          firmware_example?: string | null;
+          version?: number;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          name?: string;
+          description?: string;
+          category?: string;
+          hardware_type?: HardwareType;
+          datastreams_spec?: Json;
+          widgets_spec?: Json;
+          firmware_example?: string | null;
+          version?: number;
           created_by?: string;
           created_at?: string;
           updated_at?: string;
@@ -746,3 +946,7 @@ export type EventRow = Database["public"]["Tables"]["events"]["Row"];
 export type AutomationRuleRow = Database["public"]["Tables"]["automation_rules"]["Row"];
 export type AlertEventRow = Database["public"]["Tables"]["alert_events"]["Row"];
 export type DeviceScheduleRow = Database["public"]["Tables"]["device_schedules"]["Row"];
+export type FirmwareSketchRow = Database["public"]["Tables"]["firmware_sketches"]["Row"];
+export type DeviceTemplateRow = Database["public"]["Tables"]["device_templates"]["Row"];
+export type AutomationExecutionRow = Database["public"]["Tables"]["automation_executions"]["Row"];
+export type NotificationPreferencesRow = Database["public"]["Tables"]["notification_preferences"]["Row"];

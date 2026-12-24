@@ -116,13 +116,44 @@ export async function saveWidgetsForDashboard(
       };
     }
 
-    const compat = validateWidgetCompatibility(w.widget_type, devId, ds);
+    const compat = validateWidgetCompatibility(
+      w.widget_type,
+      devId,
+      ds,
+      w.bindings.channels?.length ?? 0
+    );
     if (!compat.ok) {
       return {
         success: false,
         status: 400,
         error: { code: "VALIDATION_ERROR", message: `${w.title}: ${compat.message}` },
       };
+    }
+
+    if (w.bindings.channels && w.bindings.channels.length > 0) {
+      for (const ch of w.bindings.channels) {
+        if (!deviceIdSet.has(ch.device_id)) {
+          return {
+            success: false,
+            status: 403,
+            error: {
+              code: "FORBIDDEN",
+              message: `Cross-project channel binding denied for widget "${w.title}".`,
+            },
+          };
+        }
+        const chDs = datastreamMap.get(ch.datastream_id);
+        if (!chDs || chDs.device_id !== ch.device_id) {
+          return {
+            success: false,
+            status: 403,
+            error: {
+              code: "FORBIDDEN",
+              message: `Cross-device multi-channel binding denied for widget "${w.title}".`,
+            },
+          };
+        }
+      }
     }
   }
 

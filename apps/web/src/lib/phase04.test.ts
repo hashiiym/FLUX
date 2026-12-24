@@ -14,18 +14,20 @@ const DS_LED = { id: "33333333-3333-4333-8333-333333333333", data_type: "boolean
 const DS_DIMMER = { id: "44444444-4444-4444-8444-444444444444", data_type: "integer" as const, direction: "command" as const };
 
 describe("Phase 04 Dashboard Studio widget validation", () => {
-  it("supports all 9 required FR-09 widget types", () => {
-    expect(WIDGET_TYPES).toEqual([
-      "value",
-      "gauge",
-      "line_chart",
-      "switch",
-      "button",
-      "slider",
-      "status",
-      "text",
-      "terminal",
-    ]);
+  it("supports all 9 core FR-09 widget types", () => {
+    expect(WIDGET_TYPES).toEqual(
+      expect.arrayContaining([
+        "value",
+        "gauge",
+        "line_chart",
+        "switch",
+        "button",
+        "slider",
+        "status",
+        "text",
+        "terminal",
+      ])
+    );
   });
 
   it("enforces widget channel type and direction compatibility", () => {

@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { DashboardDetailView } from "@/components/monitoring/dashboard-detail-view";
 import { listDeviceCommands } from "@/lib/commands-service";
 import { getDashboardByIdForProject } from "@/lib/dashboards-service";
@@ -12,6 +11,7 @@ import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getDeviceTelemetryHistory } from "@/lib/telemetry-history-service";
 import { listWidgetsForDashboard } from "@/lib/widgets-service";
+import type { EventRow } from "@/types/database";
 
 export const metadata = {
   title: "Monitoring Dashboard",
@@ -31,11 +31,17 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
   } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=/app/projects/${id}/dashboards/${dashboardId}`);
 
-  const [projectRes, dashRes, devicesRes, widgetsRes] = await Promise.all([
+  const [projectRes, dashRes, devicesRes, widgetsRes, eventsRes] = await Promise.all([
     getProjectByIdForUser(supabase, id),
     getDashboardByIdForProject(supabase, id, dashboardId),
     listDevicesForProject(supabase, id),
     listWidgetsForDashboard(supabase, id, dashboardId),
+    supabase
+      .from("events")
+      .select("*")
+      .eq("project_id", id)
+      .order("created_at", { ascending: false })
+      .limit(12),
   ]);
 
   if (!projectRes.success || !dashRes.success) {
@@ -83,13 +89,12 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
         </h1>
       </div>
 
-      <ProjectSubnav projectId={id} />
-
       <DashboardDetailView
         projectId={id}
         dashboard={dashRes.data}
         initialWidgets={widgetsRes.success ? widgetsRes.data : []}
         initialSnapshots={snapshots}
+        initialEvents={(eventsRes.data ?? []) as EventRow[]}
       />
     </div>
   );

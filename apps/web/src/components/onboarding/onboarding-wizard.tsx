@@ -178,7 +178,22 @@ export function OnboardingWizard({
     } catch {
       // Ignore storage failures
     }
-  }, [deviceKind, selectedDeviceId, selectedProjectId, sensorMode, setupMethod, step]);
+    if (step > 1 || selectedDeviceId) {
+      const t = window.setTimeout(() => {
+        void fetch("/api/v1/profile/onboarding", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: step >= 7 && createdDashId ? "completed" : "in_progress",
+            step,
+            projectId: selectedProjectId || null,
+            deviceId: selectedDeviceId || null,
+          }),
+        }).catch(() => {});
+      }, 300);
+      return () => window.clearTimeout(t);
+    }
+  }, [createdDashId, deviceKind, selectedDeviceId, selectedProjectId, sensorMode, setupMethod, step]);
 
   // Load devices for selected project
   useEffect(() => {
@@ -423,6 +438,21 @@ export function OnboardingWizard({
       const dashId = json.data.dashboard.id as string;
       setCreatedDashId(dashId);
       setStatusMsg("Starter dashboard created with live widgets.");
+      try {
+        await fetch("/api/v1/profile/onboarding", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: "completed",
+            tourCompleted: true,
+            step: 7,
+            projectId: selectedProjectId,
+            deviceId: selectedDeviceId || null,
+          }),
+        });
+      } catch {
+        // Ignore non-blocking sync
+      }
       router.push(`/app/projects/${selectedProjectId}/dashboards/${dashId}`);
     } catch {
       setError("Network error while creating dashboard.");
@@ -456,27 +486,70 @@ PASTE_EMQX_SERVERLESS_ROOT_CA_CERTIFICATE_HERE
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-            Device Setup Wizard
+          <div className="flex items-center gap-2">
+            <Badge variant="brand">Step {step} of 7</Badge>
+            <span className="font-mono text-xs text-muted">
+              {Math.round((step / 7) * 100)}% Complete
+            </span>
+          </div>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl">
+            Guided Device Setup
           </h1>
           <p className="mt-1 text-sm text-secondary">
-            Step-by-step path from project setup to your first live reading and dashboard.
+            Connect hardware, verify TLS broker credentials, and launch a live dashboard.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            window.localStorage.removeItem(STORAGE_KEY);
-            setStep(1);
-            setBundle(null);
-            setError(null);
-            setStatusMsg(null);
-          }}
-          className="text-xs text-secondary underline underline-offset-2 hover:text-foreground"
-        >
-          Reset wizard progress
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await fetch("/api/v1/profile/onboarding", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    status: "skipped",
+                    step,
+                    projectId: selectedProjectId || null,
+                    deviceId: selectedDeviceId || null,
+                  }),
+                });
+              } catch {
+                // Non-blocking
+              }
+              router.push(selectedProjectId ? `/app/projects/${selectedProjectId}` : "/app");
+            }}
+            className="text-xs text-secondary underline underline-offset-2 hover:text-foreground"
+          >
+            Skip to workspace
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              window.localStorage.removeItem(STORAGE_KEY);
+              void fetch("/api/v1/profile/onboarding", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reset: true }),
+              }).catch(() => {});
+              setStep(1);
+              setBundle(null);
+              setError(null);
+              setStatusMsg(null);
+            }}
+            className="text-xs text-secondary underline underline-offset-2 hover:text-foreground"
+          >
+            Reset progress
+          </button>
+        </div>
+      </div>
+
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+        <div
+          className="h-full bg-brand transition-[width] duration-200"
+          style={{ width: `${Math.round((step / 7) * 100)}%` }}
+        />
       </div>
 
       {/* Stepper */}

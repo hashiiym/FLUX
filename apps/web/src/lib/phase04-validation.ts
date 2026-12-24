@@ -13,6 +13,18 @@ export const WIDGET_TYPES = [
   "status",
   "text",
   "terminal",
+  "rgb_control",
+  "joystick",
+  "numeric_input",
+  "vertical_slider",
+  "dropdown",
+  "segmented",
+  "momentary",
+  "led_indicator",
+  "progress_bar",
+  "multi_chart",
+  "event_list",
+  "data_table",
 ] as const;
 
 export const WIDGET_LABELS: Record<WidgetType, string> = {
@@ -25,23 +37,80 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   status: "Connectivity Status",
   text: "Text / Annotation",
   terminal: "Device Terminal",
+  rgb_control: "RGB Color Control",
+  joystick: "Bench Joystick",
+  numeric_input: "Numeric Input",
+  vertical_slider: "Vertical / Stepped Slider",
+  dropdown: "Option Dropdown",
+  segmented: "Segmented Control",
+  momentary: "Momentary Button",
+  led_indicator: "LED Indicator",
+  progress_bar: "Level / Progress Bar",
+  multi_chart: "Multi-Channel Chart",
+  event_list: "Event List",
+  data_table: "Telemetry Table",
 };
 
+export const WIDGET_CATEGORIES: { label: string; types: WidgetType[] }[] = [
+  {
+    label: "Sensors & Displays",
+    types: ["value", "gauge", "progress_bar", "led_indicator", "status", "text"],
+  },
+  {
+    label: "Controls & Actuators",
+    types: [
+      "switch",
+      "rgb_control",
+      "joystick",
+      "slider",
+      "vertical_slider",
+      "numeric_input",
+      "dropdown",
+      "segmented",
+      "momentary",
+      "button",
+    ],
+  },
+  {
+    label: "Charts & Activity",
+    types: ["line_chart", "multi_chart", "event_list", "data_table", "terminal"],
+  },
+];
+
 export const BETA_MAX_WIDGETS_PER_DASHBOARD = 20;
+
+export const widgetChannelBindingSchema = z.object({
+  device_id: uuidSchema,
+  datastream_id: uuidSchema,
+});
 
 export const widgetBindingsSchema = z.object({
   device_id: uuidSchema.nullable().optional().default(null),
   datastream_id: uuidSchema.nullable().optional().default(null),
+  channels: z.array(widgetChannelBindingSchema).max(4).optional(),
+});
+
+export const widgetOptionSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  value: z.union([z.string().max(64), z.number().finite(), z.boolean()]),
 });
 
 export const widgetConfigSchema = z.object({
   unit: z.string().trim().max(24).optional(),
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),
+  step: z.number().positive().finite().optional(),
   range: z.enum(TELEMETRY_RANGES).optional(),
   pressValue: z.union([z.boolean(), z.number().finite(), z.string().max(128)]).optional(),
+  releaseValue: z.union([z.boolean(), z.number().finite(), z.string().max(128)]).optional(),
   buttonLabel: z.string().trim().max(40).optional(),
   note: z.string().trim().max(500).optional(),
+  options: z.array(widgetOptionSchema).max(12).optional(),
+  presets: z.array(z.string().regex(/^#[0-9A-Fa-f]{6}$/)).max(8).optional(),
+  warnAbove: z.number().finite().optional(),
+  criticalAbove: z.number().finite().optional(),
+  warnBelow: z.number().finite().optional(),
+  criticalBelow: z.number().finite().optional(),
 });
 
 export const widgetLayoutSchema = z.object({
@@ -65,9 +134,10 @@ export const saveDashboardWidgetsSchema = z
 export function validateWidgetCompatibility(
   widgetType: WidgetType,
   deviceId: string | null | undefined,
-  datastream: Pick<DatastreamRow, "id" | "data_type" | "direction"> | null
+  datastream: Pick<DatastreamRow, "id" | "data_type" | "direction"> | null,
+  extraChannelsCount = 0
 ): { ok: true } | { ok: false; message: string } {
-  if (widgetType === "status" || widgetType === "terminal") {
+  if (widgetType === "status" || widgetType === "terminal" || widgetType === "event_list" || widgetType === "data_table") {
     if (!deviceId) {
       return { ok: false, message: `${WIDGET_LABELS[widgetType]} requires a bound device.` };
     }
@@ -78,6 +148,19 @@ export function validateWidgetCompatibility(
     return { ok: true };
   }
 
+  if (widgetType === "multi_chart") {
+    if (extraChannelsCount > 0) {
+      return { ok: true };
+    }
+    if (!deviceId || !datastream) {
+      return { ok: false, message: "Multi-Channel Chart requires at least 1 numeric channel binding." };
+    }
+    if (datastream.data_type !== "integer" && datastream.data_type !== "float") {
+      return { ok: false, message: "Multi-Channel Chart requires numeric channels." };
+    }
+    return { ok: true };
+  }
+
   if (!deviceId || !datastream) {
     return {
       ok: false,
@@ -85,7 +168,7 @@ export function validateWidgetCompatibility(
     };
   }
 
-  if (widgetType === "gauge" || widgetType === "line_chart") {
+  if (widgetType === "gauge" || widgetType === "line_chart" || widgetType === "progress_bar") {
     if (datastream.data_type !== "integer" && datastream.data_type !== "float") {
       return {
         ok: false,
@@ -110,21 +193,41 @@ export function validateWidgetCompatibility(
     }
   }
 
-  if (widgetType === "button" && datastream.direction !== "command") {
-    return {
-      ok: false,
-      message: "Command Button requires a command datastream.",
-    };
+  if (widgetType === "rgb_control") {
+    if (datastream.direction !== "command" || datastream.data_type !== "string") {
+      return {
+        ok: false,
+        message: "RGB Color Control requires a string command datastream (e.g. channel 'rgb').",
+      };
+    }
   }
 
-  if (widgetType === "slider") {
+  if (widgetType === "joystick") {
+    if (datastream.direction !== "command" || datastream.data_type !== "string") {
+      return {
+        ok: false,
+        message: "Bench Joystick requires a string command datastream emitting 'x,y' coordinates.",
+      };
+    }
+  }
+
+  if (widgetType === "button" || widgetType === "momentary" || widgetType === "dropdown" || widgetType === "segmented") {
+    if (datastream.direction !== "command") {
+      return {
+        ok: false,
+        message: `${WIDGET_LABELS[widgetType]} requires a command datastream.`,
+      };
+    }
+  }
+
+  if (widgetType === "slider" || widgetType === "vertical_slider" || widgetType === "numeric_input") {
     if (
       datastream.direction !== "command" ||
       (datastream.data_type !== "integer" && datastream.data_type !== "float")
     ) {
       return {
         ok: false,
-        message: "Numeric Slider requires an integer or float command datastream.",
+        message: `${WIDGET_LABELS[widgetType]} requires an integer or float command datastream.`,
       };
     }
   }

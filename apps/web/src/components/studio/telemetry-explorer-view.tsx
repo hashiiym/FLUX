@@ -75,12 +75,11 @@ export function TelemetryExplorerView({ initialData }: TelemetryExplorerViewProp
           <div className="flex items-center gap-2">
             <History className="h-5 w-5 text-brand" aria-hidden="true" />
             <h2 className="font-display text-xl font-bold tracking-tight">
-              Historical Telemetry Explorer
+              Data Explorer
             </h2>
           </div>
           <p className="mt-1 text-sm text-secondary">
-            Bounded 1H / 24H / 7D inspection across project devices with summary aggregates and CSV
-            export (safe formula-neutralized output).
+            Inspect sensor history across project devices (1H / 24H / 7D) and export CSV records.
           </p>
         </div>
 

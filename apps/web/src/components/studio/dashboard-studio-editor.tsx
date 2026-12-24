@@ -19,8 +19,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import {
   BETA_MAX_WIDGETS_PER_DASHBOARD,
+  WIDGET_CATEGORIES,
   WIDGET_LABELS,
-  WIDGET_TYPES,
   validateWidgetCompatibility,
 } from "@/lib/phase04-validation";
 import type {
@@ -42,6 +42,7 @@ interface StudioDraftWidget {
   bindings: {
     device_id: string | null;
     datastream_id: string | null;
+    channels?: { device_id: string; datastream_id: string }[];
   };
   config: Record<string, unknown>;
   layout: { w: number; h: number };
@@ -57,7 +58,11 @@ interface DashboardStudioEditorProps {
 }
 
 function toDraft(w: WidgetRow): StudioDraftWidget {
-  const b = (w.bindings ?? {}) as { device_id?: string | null; datastream_id?: string | null };
+  const b = (w.bindings ?? {}) as {
+    device_id?: string | null;
+    datastream_id?: string | null;
+    channels?: { device_id: string; datastream_id: string }[];
+  };
   const l = (w.layout ?? {}) as { w?: number; h?: number };
   return {
     clientId: w.id,
@@ -67,6 +72,7 @@ function toDraft(w: WidgetRow): StudioDraftWidget {
     bindings: {
       device_id: b.device_id ?? null,
       datastream_id: b.datastream_id ?? null,
+      ...(Array.isArray(b.channels) ? { channels: b.channels } : {}),
     },
     config: ((w.config ?? {}) as Record<string, unknown>) || {},
     layout: {
@@ -88,6 +94,12 @@ export function DashboardStudioEditor({
   const [widgets, setWidgets] = useState<StudioDraftWidget[]>(() =>
     initialWidgets.map(toDraft)
   );
+  const [streamList, setStreamList] = useState<DatastreamRow[]>(datastreams);
+  const [paletteCategory, setPaletteCategory] = useState<string>(WIDGET_CATEGORIES[0]!.label);
+  const [inlineChannelOpen, setInlineChannelOpen] = useState(false);
+  const [inlineKey, setInlineKey] = useState("");
+  const [inlineName, setInlineName] = useState("");
+  const [inlineBusy, setInlineBusy] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(
     initialWidgets[0]?.id ?? null
   );
@@ -103,8 +115,8 @@ export function DashboardStudioEditor({
 
   const deviceMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
   const datastreamMap = useMemo(
-    () => new Map(datastreams.map((ds) => [ds.id, ds])),
-    [datastreams]
+    () => new Map(streamList.map((ds) => [ds.id, ds])),
+    [streamList]
   );
   const stateMap = useMemo(() => {
     const m = new Map<string, DeviceStateRow>();
@@ -116,9 +128,9 @@ export function DashboardStudioEditor({
     if (widgets.length >= BETA_MAX_WIDGETS_PER_DASHBOARD) return;
     const defaultDeviceId = devices[0]?.id ?? null;
     const compatibleStream = defaultDeviceId
-      ? datastreams.find((ds) => {
+      ? streamList.find((ds) => {
           if (ds.device_id !== defaultDeviceId) return false;
-          return validateWidgetCompatibility(type, defaultDeviceId, ds).ok;
+          return validateWidgetCompatibility(type, defaultDeviceId, ds, type === "multi_chart" ? 1 : 0).ok;
         })
       : undefined;
 
@@ -127,6 +139,7 @@ export function DashboardStudioEditor({
         ? crypto.randomUUID()
         : `w-${Date.now()}`;
 
+    const wideTypes: WidgetType[] = ["line_chart", "multi_chart", "terminal", "event_list", "data_table", "rgb_control"];
     const next: StudioDraftWidget = {
       clientId,
       widget_type: type,
@@ -134,13 +147,16 @@ export function DashboardStudioEditor({
       bindings: {
         device_id: type === "text" ? null : defaultDeviceId,
         datastream_id:
-          type === "status" || type === "terminal" || type === "text"
+          type === "status" || type === "terminal" || type === "text" || type === "event_list" || type === "data_table"
             ? null
             : (compatibleStream?.id ?? null),
+        ...(type === "multi_chart" && defaultDeviceId && compatibleStream
+          ? { channels: [{ device_id: defaultDeviceId, datastream_id: compatibleStream.id }] }
+          : {}),
       },
       config: type === "text" ? { note: "Studio status note" } : {},
       layout: {
-        w: type === "line_chart" || type === "terminal" ? 2 : 1,
+        w: wideTypes.includes(type) ? 2 : 1,
         h: 1,
       },
     };
@@ -220,8 +236,73 @@ export function DashboardStudioEditor({
 
   const selectedDeviceStreams = useMemo(() => {
     if (!selectedWidget?.bindings.device_id) return [];
-    return datastreams.filter((ds) => ds.device_id === selectedWidget.bindings.device_id);
-  }, [datastreams, selectedWidget?.bindings.device_id]);
+    return streamList.filter((ds) => ds.device_id === selectedWidget.bindings.device_id);
+  }, [streamList, selectedWidget?.bindings.device_id]);
+
+  async function handleCreateCompatibleChannel() {
+    if (!selectedWidget?.bindings.device_id) return;
+    setInlineBusy(true);
+    setFeedback(null);
+    const wType = selectedWidget.widget_type;
+    const isCommand =
+      wType === "switch" ||
+      wType === "rgb_control" ||
+      wType === "joystick" ||
+      wType === "slider" ||
+      wType === "vertical_slider" ||
+      wType === "numeric_input" ||
+      wType === "dropdown" ||
+      wType === "segmented" ||
+      wType === "momentary" ||
+      wType === "button";
+    const dataType =
+      wType === "switch"
+        ? "boolean"
+        : wType === "rgb_control" || wType === "joystick" || wType === "text"
+          ? "string"
+          : wType === "gauge" || wType === "line_chart" || wType === "progress_bar" || wType === "multi_chart"
+            ? "float"
+            : "integer";
+    const channelKey = (inlineKey.trim() || `${wType.slice(0, 12)}_ch`).toLowerCase().replace(/[^a-z0-9_]/g, "_");
+    const name = inlineName.trim() || WIDGET_LABELS[wType];
+    try {
+      const res = await fetch(
+        `/api/v1/projects/${projectId}/devices/${selectedWidget.bindings.device_id}/datastreams`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channelKey,
+            name,
+            dataType,
+            direction: isCommand ? "command" : "telemetry",
+            unit: "",
+            minValue: dataType === "integer" || dataType === "float" ? 0 : null,
+            maxValue: dataType === "integer" || dataType === "float" ? 100 : null,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedback({ ok: false, text: json.error?.message || "Could not create channel." });
+        return;
+      }
+      const created = json.data as DatastreamRow;
+      setStreamList((prev) => [...prev, created]);
+      updateSelected((curr) => ({
+        ...curr,
+        bindings: { ...curr.bindings, datastream_id: created.id },
+      }));
+      setInlineChannelOpen(false);
+      setInlineKey("");
+      setInlineName("");
+      setFeedback({ ok: true, text: `Created and bound channel '${created.channel_key}'.` });
+    } catch {
+      setFeedback({ ok: false, text: "Network error creating channel." });
+    } finally {
+      setInlineBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -276,25 +357,44 @@ export function DashboardStudioEditor({
       {/* Widget Palette */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Widget Library</CardTitle>
-          <CardDescription className="text-xs">
-            Click a widget type to add it to the dashboard canvas.
-          </CardDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm">Widget Library</CardTitle>
+              <CardDescription className="text-xs">
+                Browse by category and click a widget to add it to the canvas.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {WIDGET_CATEGORIES.map((cat) => (
+                <Button
+                  key={cat.label}
+                  type="button"
+                  size="sm"
+                  variant={paletteCategory === cat.label ? "primary" : "ghost"}
+                  onClick={() => setPaletteCategory(cat.label)}
+                >
+                  {cat.label}
+                </Button>
+              ))}
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          {WIDGET_TYPES.map((type) => (
-            <Button
-              key={type}
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={widgets.length >= BETA_MAX_WIDGETS_PER_DASHBOARD}
-              onClick={() => addWidget(type)}
-            >
-              <Plus className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
-              {WIDGET_LABELS[type]}
-            </Button>
-          ))}
+          {(WIDGET_CATEGORIES.find((c) => c.label === paletteCategory)?.types ?? WIDGET_CATEGORIES[0]!.types).map(
+            (type) => (
+              <Button
+                key={type}
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={widgets.length >= BETA_MAX_WIDGETS_PER_DASHBOARD}
+                onClick={() => addWidget(type)}
+              >
+                <Plus className="h-3.5 w-3.5 text-brand" aria-hidden="true" />
+                {WIDGET_LABELS[type]}
+              </Button>
+            )
+          )}
         </CardContent>
       </Card>
 
@@ -505,11 +605,25 @@ export function DashboardStudioEditor({
                 </div>
 
                 {selectedWidget.widget_type !== "status" &&
-                  selectedWidget.widget_type !== "terminal" && (
-                    <div className="space-y-1">
-                      <label htmlFor="w-ds" className="block text-xs font-medium text-secondary">
-                        Bound datastream
-                      </label>
+                  selectedWidget.widget_type !== "terminal" &&
+                  selectedWidget.widget_type !== "event_list" &&
+                  selectedWidget.widget_type !== "data_table" &&
+                  selectedWidget.widget_type !== "text" && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="w-ds" className="block text-xs font-medium text-secondary">
+                          Bound datastream
+                        </label>
+                        {selectedWidget.bindings.device_id && (
+                          <button
+                            type="button"
+                            onClick={() => setInlineChannelOpen((o) => !o)}
+                            className="text-[11px] font-medium text-brand hover:underline"
+                          >
+                            + Create Compatible Channel
+                          </button>
+                        )}
+                      </div>
                       <select
                         id="w-ds"
                         value={selectedWidget.bindings.datastream_id ?? ""}
@@ -527,7 +641,8 @@ export function DashboardStudioEditor({
                           const compat = validateWidgetCompatibility(
                             selectedWidget.widget_type,
                             selectedWidget.bindings.device_id,
-                            ds
+                            ds,
+                            selectedWidget.bindings.channels?.length ?? 0
                           );
                           return (
                             <option key={ds.id} value={ds.id} disabled={!compat.ok}>
@@ -537,8 +652,161 @@ export function DashboardStudioEditor({
                           );
                         })}
                       </select>
+
+                      {inlineChannelOpen && selectedWidget.bindings.device_id && (
+                        <div className="space-y-2 rounded border border-border bg-elevated/40 p-2.5 text-xs">
+                          <Input
+                            placeholder="channel_key (e.g. rgb)"
+                            value={inlineKey}
+                            onChange={(e) => setInlineKey(e.target.value)}
+                            className="h-7 font-mono text-xs"
+                          />
+                          <Input
+                            placeholder="Display name"
+                            value={inlineName}
+                            onChange={(e) => setInlineName(e.target.value)}
+                            className="h-7 text-xs"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={inlineBusy}
+                            onClick={() => void handleCreateCompatibleChannel()}
+                            className="w-full"
+                          >
+                            {inlineBusy ? "Creating..." : "Create & Bind Channel"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
+
+                {selectedWidget.widget_type === "multi_chart" && selectedWidget.bindings.device_id && (
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-medium text-secondary">
+                      Multi-Chart Channels (up to 4 numeric)
+                    </span>
+                    <div className="max-h-32 space-y-1 overflow-y-auto rounded border border-border p-2 text-xs">
+                      {selectedDeviceStreams
+                        .filter((ds) => (ds.data_type === "integer" || ds.data_type === "float") && ds.direction !== "command")
+                        .map((ds) => {
+                          const chList = selectedWidget.bindings.channels ?? [];
+                          const checked = chList.some((c) => c.datastream_id === ds.id);
+                          return (
+                            <label key={ds.id} className="flex items-center gap-2 font-mono">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const nextChannels = e.target.checked
+                                    ? [...chList, { device_id: ds.device_id, datastream_id: ds.id }].slice(0, 4)
+                                    : chList.filter((c) => c.datastream_id !== ds.id);
+                                  updateSelected((curr) => ({
+                                    ...curr,
+                                    bindings: { ...curr.bindings, channels: nextChannels },
+                                  }));
+                                }}
+                              />
+                              <span>{ds.channel_key}</span>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+
+                {(selectedWidget.widget_type === "value" ||
+                  selectedWidget.widget_type === "gauge" ||
+                  selectedWidget.widget_type === "progress_bar" ||
+                  selectedWidget.widget_type === "led_indicator") && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="w-warn-above" className="block text-[11px] text-secondary">
+                        Warn &ge;
+                      </label>
+                      <Input
+                        id="w-warn-above"
+                        type="number"
+                        value={typeof selectedWidget.config.warnAbove === "number" ? selectedWidget.config.warnAbove : ""}
+                        onChange={(e) =>
+                          updateSelected((curr) => ({
+                            ...curr,
+                            config: {
+                              ...curr.config,
+                              warnAbove: e.target.value === "" ? undefined : Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="h-8 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="w-crit-above" className="block text-[11px] text-secondary">
+                        Critical &ge;
+                      </label>
+                      <Input
+                        id="w-crit-above"
+                        type="number"
+                        value={typeof selectedWidget.config.criticalAbove === "number" ? selectedWidget.config.criticalAbove : ""}
+                        onChange={(e) =>
+                          updateSelected((curr) => ({
+                            ...curr,
+                            config: {
+                              ...curr.config,
+                              criticalAbove: e.target.value === "" ? undefined : Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="h-8 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {(selectedWidget.widget_type === "dropdown" || selectedWidget.widget_type === "segmented") && (
+                  <div className="space-y-1">
+                    <label htmlFor="w-opts" className="block text-xs font-medium text-secondary">
+                      Options (`Label:value`, comma-separated)
+                    </label>
+                    <Input
+                      id="w-opts"
+                      placeholder="Off:0, Low:35, High:100"
+                      defaultValue={
+                        Array.isArray(selectedWidget.config.options)
+                          ? (selectedWidget.config.options as { label: string; value: unknown }[])
+                              .map((o) => `${o.label}:${String(o.value)}`)
+                              .join(", ")
+                          : ""
+                      }
+                      onBlur={(e) => {
+                        const parsedOpts = e.target.value
+                          .split(",")
+                          .map((part) => part.trim())
+                          .filter(Boolean)
+                          .slice(0, 12)
+                          .map((entry) => {
+                            const parts = entry.split(":");
+                            const lbl = parts[0] ?? "Option";
+                            const rawVal = parts[1] ?? lbl;
+                            const trimmedVal = rawVal.trim();
+                            const val: string | number | boolean =
+                              trimmedVal === "true"
+                                ? true
+                                : trimmedVal === "false"
+                                  ? false
+                                  : Number.isFinite(Number(trimmedVal)) && trimmedVal !== ""
+                                    ? Number(trimmedVal)
+                                    : trimmedVal;
+                            return { label: (lbl ?? "Option").trim().slice(0, 40), value: val };
+                          });
+                        updateSelected((curr) => ({
+                          ...curr,
+                          config: { ...curr.config, options: parsedOpts },
+                        }));
+                      }}
+                    />
+                  </div>
+                )}
 
                 {selectedWidget.widget_type === "button" && (
                   <div className="space-y-1">
@@ -595,7 +863,8 @@ export function DashboardStudioEditor({
                   const compat = validateWidgetCompatibility(
                     selectedWidget.widget_type,
                     devId,
-                    ds
+                    ds,
+                    selectedWidget.bindings.channels?.length ?? 0
                   );
                   return !compat.ok ? (
                     <div

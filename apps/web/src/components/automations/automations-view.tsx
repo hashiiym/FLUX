@@ -73,6 +73,20 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
   const [ruleThreshold, setRuleThreshold] = useState("30");
   const [ruleSeverity, setRuleSeverity] = useState<AlertSeverity>("warn");
   const [ruleCooldown, setRuleCooldown] = useState("300");
+  const [ruleHysteresis, setRuleHysteresis] = useState("0");
+  const [ruleActionType, setRuleActionType] = useState<"alert_only" | "device_command">("alert_only");
+  const [ruleActionDeviceId, setRuleActionDeviceId] = useState(initialData.devices[0]?.id ?? "");
+  const actionChannelsForDevice = useMemo(
+    () =>
+      bundle.datastreams.filter(
+        (d) => d.device_id === ruleActionDeviceId && d.direction === "command" && d.enabled
+      ),
+    [bundle.datastreams, ruleActionDeviceId]
+  );
+  const [ruleActionDatastreamId, setRuleActionDatastreamId] = useState(
+    actionChannelsForDevice[0]?.id ?? ""
+  );
+  const [ruleActionValueRaw, setRuleActionValueRaw] = useState("true");
   const [creatingRule, setCreatingRule] = useState(false);
 
   // Schedule Form State
@@ -90,10 +104,36 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
   const [schedName, setSchedName] = useState("");
   const [schedValueRaw, setSchedValueRaw] = useState("false");
   const [schedInterval, setSchedInterval] = useState("60");
+  const [schedTimezone, setSchedTimezone] = useState("UTC");
   const [schedSafetyAck, setSchedSafetyAck] = useState(false);
   const [creatingSched, setCreatingSched] = useState(false);
   const [runningSchedId, setRunningSchedId] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+
+  // Notification Preferences State
+  const [prefInApp, setPrefInApp] = useState(true);
+  const [prefBrowserPush, setPrefBrowserPush] = useState(false);
+  const [prefMinSeverity, setPrefMinSeverity] = useState<AlertSeverity>("warn");
+  const [savingPrefs, setSavingPrefs] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/v1/profile/notifications", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && json.data) {
+          setPrefInApp(Boolean(json.data.in_app_enabled));
+          setPrefBrowserPush(Boolean(json.data.browser_push_opt_in));
+          if (json.data.min_severity) setPrefMinSeverity(json.data.min_severity as AlertSeverity);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!actionChannelsForDevice.some((c) => c.id === ruleActionDatastreamId)) {
+      setRuleActionDatastreamId(actionChannelsForDevice[0]?.id ?? "");
+    }
+  }, [actionChannelsForDevice, ruleActionDatastreamId]);
 
   useEffect(() => {
     if (!telemetryChannelsForDevice.some((c) => c.channel_key === ruleChannelKey)) {
@@ -226,6 +266,26 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         payload.channelKey = ruleChannelKey;
         payload.operator = ruleOperator;
         payload.thresholdValue = Number(ruleThreshold);
+        payload.hysteresis = Number(ruleHysteresis) || 0;
+      }
+      if (ruleActionType === "device_command") {
+        const ads = bundle.datastreams.find((d) => d.id === ruleActionDatastreamId);
+        let actionVal: boolean | number | string = ruleActionValueRaw.trim();
+        if (ads?.data_type === "boolean") {
+          actionVal = ruleActionValueRaw.trim().toLowerCase() === "true";
+        } else if (ads?.data_type === "integer" || ads?.data_type === "float") {
+          const num = Number(ruleActionValueRaw);
+          if (!Number.isFinite(num)) {
+            setError("Action command value must be numeric.");
+            setCreatingRule(false);
+            return;
+          }
+          actionVal = ads.data_type === "integer" ? Math.round(num) : num;
+        }
+        payload.actionType = "device_command";
+        payload.actionDeviceId = ruleActionDeviceId;
+        payload.actionDatastreamId = ruleActionDatastreamId;
+        payload.actionValue = actionVal;
       }
 
       const res = await fetch(`/api/v1/projects/${bundle.projectId}/automations`, {
@@ -277,6 +337,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
           name: schedName,
           targetValue: parsedVal,
           intervalMinutes: Number(schedInterval),
+          timezone: schedTimezone,
           safetyAcknowledged: schedSafetyAck,
         }),
       });
@@ -367,15 +428,14 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
           <div className="flex flex-wrap items-center gap-2">
             <Zap className="h-5 w-5 text-brand" aria-hidden="true" />
             <h2 className="font-display text-xl font-bold tracking-tight">
-              Automations, Alerts &amp; Insights
+              Automations &amp; Alerts
             </h2>
             <Badge variant={realtimeStatus === "connected" ? "success" : "default"}>
-              {realtimeStatus === "connected" ? "Alerts Realtime" : "Polling Mode"}
+              {realtimeStatus === "connected" ? "Live Alerts" : "Polling"}
             </Badge>
           </div>
           <p className="mt-1 text-sm text-secondary">
-            Zero-cost threshold triggers, offline alerts, safety-guarded actuator schedules, and
-            deterministic quota &amp; ACK reliability diagnostics.
+            Threshold triggers, offline alerts, actuator schedules, and system health diagnostics.
           </p>
         </div>
 
@@ -398,7 +458,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
       <div className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-xs text-foreground">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         <div className="space-y-1">
-          <p className="font-semibold">Local Hardware Safety Policy (PRD &sect;11)</p>
+          <p className="font-semibold">Hardware Safety Policy</p>
           <p className="text-secondary">
             Cloud automation rules and schedules are non-safety-critical conveniences subject to
             Wi-Fi/broker availability and free-tier quotas. Physical hardware must maintain local
@@ -429,7 +489,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-[11px] uppercase">
-              Daily Global Quota
+              Daily Quota
             </CardDescription>
             <CardTitle className="text-2xl font-mono">
               {bundle.insights.dailyUsagePercent}%
@@ -460,7 +520,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-[11px] uppercase">
-              Command ACK Rate
+              Command Success
             </CardDescription>
             <CardTitle className="text-2xl font-mono">
               {bundle.insights.ackSuccessRatePercent !== null
@@ -476,7 +536,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-[11px] uppercase">
-              Rule / Schedule Caps
+              Active Limits
             </CardDescription>
             <CardTitle className="text-2xl font-mono">
               {bundle.insights.ruleCount}/{bundle.insights.maxRules} &middot;{" "}
@@ -484,18 +544,17 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-secondary">
-            Zero-cost rule &amp; schedule slots
+            Rules &amp; schedules used
           </CardContent>
         </Card>
       </div>
 
-      {/* Deterministic Health & Anomaly Insights List */}
+      {/* System Health */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Deterministic Health &amp; Quota Insights</CardTitle>
+          <CardTitle className="text-sm">System Health</CardTitle>
           <CardDescription className="text-xs">
-            Computed locally in PostgreSQL/TypeScript with zero paid AI APIs or external inference
-            spend.
+            Live quota, device connectivity, and command delivery checks.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -680,7 +739,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
                 </div>
 
                 {ruleType === "telemetry_threshold" && (
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid gap-2 sm:grid-cols-4">
                     <div>
                       <label htmlFor="rule-channel" className="mb-1 block font-mono text-[11px] uppercase text-muted">
                         Numeric Channel
@@ -732,8 +791,93 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
                         required
                       />
                     </div>
+                    <div>
+                      <label htmlFor="rule-hysteresis" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                        Hysteresis
+                      </label>
+                      <Input
+                        id="rule-hysteresis"
+                        type="number"
+                        min={0}
+                        step="0.1"
+                        value={ruleHysteresis}
+                        onChange={(e) => setRuleHysteresis(e.target.value)}
+                      />
+                    </div>
                   </div>
                 )}
+
+                <div className="space-y-2 rounded border border-border/80 bg-elevated/20 p-2.5">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="rule-action-type" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                        Action
+                      </label>
+                      <select
+                        id="rule-action-type"
+                        value={ruleActionType}
+                        onChange={(e) =>
+                          setRuleActionType(e.target.value as "alert_only" | "device_command")
+                        }
+                        className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+                      >
+                        <option value="alert_only">In-App Alert Only</option>
+                        <option value="device_command">Alert + Safe Actuator Command</option>
+                      </select>
+                    </div>
+                    {ruleActionType === "device_command" && (
+                      <div>
+                        <label htmlFor="rule-action-dev" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                          Action Device
+                        </label>
+                        <select
+                          id="rule-action-dev"
+                          value={ruleActionDeviceId}
+                          onChange={(e) => setRuleActionDeviceId(e.target.value)}
+                          className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+                        >
+                          {bundle.devices.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  {ruleActionType === "device_command" && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="rule-action-ds" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                          Command Channel
+                        </label>
+                        <select
+                          id="rule-action-ds"
+                          value={ruleActionDatastreamId}
+                          onChange={(e) => setRuleActionDatastreamId(e.target.value)}
+                          className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+                        >
+                          {actionChannelsForDevice.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.channel_key} ({c.data_type})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="rule-action-val" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                          Command Value
+                        </label>
+                        <Input
+                          id="rule-action-val"
+                          value={ruleActionValueRaw}
+                          onChange={(e) => setRuleActionValueRaw(e.target.value)}
+                          placeholder="true / #FF6326 / 50"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <Button
                   type="submit"
@@ -845,7 +989,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
                   </div>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid gap-2 sm:grid-cols-4">
                   <div>
                     <label htmlFor="sched-ds" className="mb-1 block font-mono text-[11px] uppercase text-muted">
                       Command Channel
@@ -891,6 +1035,23 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
                       onChange={(e) => setSchedInterval(e.target.value)}
                       required
                     />
+                  </div>
+                  <div>
+                    <label htmlFor="sched-tz" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                      Timezone
+                    </label>
+                    <select
+                      id="sched-tz"
+                      value={schedTimezone}
+                      onChange={(e) => setSchedTimezone(e.target.value)}
+                      className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+                    >
+                      {["UTC", "Asia/Kolkata", "America/New_York", "Europe/London", "Asia/Tokyo"].map((tz) => (
+                        <option key={tz} value={tz}>
+                          {tz}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -941,7 +1102,8 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
                       </div>
                       <p className="mt-0.5 font-mono text-[11px] text-secondary">
                         {dev?.name ?? s.device_id.slice(0, 8)} &middot; {s.channel_key} ={" "}
-                        {JSON.stringify(s.target_value)}
+                        {JSON.stringify(s.target_value)} &middot; {s.timezone || "UTC"}
+                        {s.last_execution_mode ? ` · Last: ${s.last_execution_mode}` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -977,6 +1139,135 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
                 );
               })}
             </div>
+
+            <p className="rounded border border-border bg-background/70 px-3 py-2 text-[11px] text-secondary">
+              <strong>Execution Scope:</strong> Manual <em>Run Now</em> dispatches directly over
+              authenticated server ACLs. Sub-hourly automatic background execution requires an
+              optional external zero-cost cron trigger and is not auto-dispatched on Vercel Hobby.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Automation Execution History & Notification Preferences */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Automation Execution History</CardTitle>
+            <CardDescription className="text-xs">
+              Rule triggers, hysteresis/cooldown suppressions, queued commands, and safe failure notes.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {bundle.executions.length === 0 ? (
+              <p className="text-xs text-muted">No rule executions logged yet.</p>
+            ) : (
+              <div className="max-h-60 divide-y divide-border overflow-y-auto rounded border border-border">
+                {bundle.executions.map((ex) => (
+                  <div key={ex.id} className="flex items-start justify-between gap-2 px-3 py-2 text-xs">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <Badge
+                          variant={
+                            ex.status === "failed"
+                              ? "destructive"
+                              : ex.status === "action_dispatched" || ex.status === "triggered"
+                                ? "success"
+                                : "brand"
+                          }
+                        >
+                          {ex.status}
+                        </Badge>
+                        {ex.trigger_value !== null && (
+                          <span className="font-mono text-[11px] text-muted">
+                            val={ex.trigger_value}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-secondary">{ex.message}</p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] text-muted">
+                      {new Date(ex.created_at).toLocaleTimeString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Notification Preferences (₹0/month Zero-Cost Policy)</CardTitle>
+            <CardDescription className="text-xs">
+              In-app alert bell and optional local browser notifications operate at zero cost. External
+              SMTP/SMS/paid push gateways remain disabled to respect the ₹0/month budget.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            <label className="flex items-center justify-between rounded border border-border px-3 py-2">
+              <span className="text-foreground">In-App Workspace Alert Bell</span>
+              <input
+                type="checkbox"
+                checked={prefInApp}
+                onChange={(e) => setPrefInApp(e.target.checked)}
+              />
+            </label>
+
+            <label className="flex items-center justify-between rounded border border-border px-3 py-2">
+              <span className="text-foreground">Browser Notification API (Local Opt-In)</span>
+              <input
+                type="checkbox"
+                checked={prefBrowserPush}
+                onChange={async (e) => {
+                  const next = e.target.checked;
+                  if (next && typeof Notification !== "undefined" && Notification.permission === "default") {
+                    await Notification.requestPermission().catch(() => {});
+                  }
+                  setPrefBrowserPush(next);
+                }}
+              />
+            </label>
+
+            <div>
+              <label htmlFor="pref-sev" className="mb-1 block font-mono text-[11px] uppercase text-muted">
+                Minimum Alert Severity
+              </label>
+              <select
+                id="pref-sev"
+                value={prefMinSeverity}
+                onChange={(e) => setPrefMinSeverity(e.target.value as AlertSeverity)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
+              >
+                <option value="info">info (All alerts)</option>
+                <option value="warn">warn (Warnings &amp; Critical)</option>
+                <option value="critical">critical (Critical only)</option>
+              </select>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={savingPrefs}
+              onClick={async () => {
+                setSavingPrefs(true);
+                setError(null);
+                const res = await fetch("/api/v1/profile/notifications", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    inAppEnabled: prefInApp,
+                    browserPushOptIn: prefBrowserPush,
+                    minSeverity: prefMinSeverity,
+                  }),
+                });
+                setSavingPrefs(false);
+                if (res.ok) setActionMsg("Notification preferences saved.");
+                else setError("Could not save notification preferences.");
+              }}
+            >
+              {savingPrefs ? "Saving..." : "Save Notification Preferences"}
+            </Button>
           </CardContent>
         </Card>
       </div>

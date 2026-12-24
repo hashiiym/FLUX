@@ -99,7 +99,7 @@ const CAPABILITIES = [
     status: "Available",
     available: true,
     description:
-      "Responsive 9-widget Dashboard Studio, live Event Console, Virtual Simulator, threshold alerts, and safety-guarded schedules.",
+      "Interactive Dashboard Studio with 21 widgets, Firmware Studio, reusable templates, live Event Console, and automation rules.",
   },
 ];
 

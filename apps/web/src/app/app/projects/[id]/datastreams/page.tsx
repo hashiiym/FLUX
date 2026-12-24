@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { DatastreamManager } from "@/components/devices/datastream-manager";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { listDatastreamsForProject } from "@/lib/datastreams-service";
 import { listDevicesForProject } from "@/lib/devices-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
@@ -63,8 +62,6 @@ export default async function ProjectDatastreamsPage({
           </Badge>
         </div>
       </div>
-
-      <ProjectSubnav projectId={projectRes.data.id} />
 
       <DatastreamManager
         projectId={projectRes.data.id}

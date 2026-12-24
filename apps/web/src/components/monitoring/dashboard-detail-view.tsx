@@ -18,6 +18,7 @@ import type {
   DatastreamRow,
   DeviceRow,
   DeviceStateRow,
+  EventRow,
   TelemetryRow,
   WidgetRow,
 } from "@/types/database";
@@ -36,6 +37,7 @@ interface DashboardDetailViewProps {
   dashboard: DashboardRow;
   initialWidgets?: WidgetRow[];
   initialSnapshots: DeviceMonitorSnapshot[];
+  initialEvents?: EventRow[];
 }
 
 export function DashboardDetailView({
@@ -43,6 +45,7 @@ export function DashboardDetailView({
   dashboard,
   initialWidgets = [],
   initialSnapshots,
+  initialEvents = [],
 }: DashboardDetailViewProps) {
   const [snapshots, setSnapshots] = useState<DeviceMonitorSnapshot[]>(initialSnapshots);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(
@@ -265,6 +268,7 @@ export function DashboardDetailView({
               const b = (w.bindings ?? {}) as {
                 device_id?: string | null;
                 datastream_id?: string | null;
+                channels?: { device_id: string; datastream_id: string }[];
               };
               const l = (w.layout ?? {}) as { w?: number };
               const snap = b.device_id
@@ -283,11 +287,22 @@ export function DashboardDetailView({
                   ? snap.historySeries.find((h) => h.datastreamId === ds.id) ?? null
                   : null;
 
+              const extraSeries = Array.isArray(b.channels)
+                ? b.channels
+                    .map((ch) => {
+                      const cSnap = snapshots.find((s) => s.device.id === ch.device_id);
+                      return cSnap?.historySeries.find((h) => h.datastreamId === ch.datastream_id) ?? null;
+                    })
+                    .filter((s): s is ChannelHistorySeries => s !== null)
+                : undefined;
+
               const runtime: WidgetRuntimeContext = {
                 device: snap?.device ?? null,
                 datastream: ds,
                 state: st,
                 history: hist,
+                extraSeries,
+                projectEvents: initialEvents,
                 commands: snap?.commands ?? [],
                 recentTelemetry: snap?.recentTelemetry ?? [],
               };

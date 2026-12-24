@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { DeviceManager } from "@/components/devices/device-manager";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { listDevicesForProject } from "@/lib/devices-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -65,8 +64,6 @@ export default async function ProjectDevicesPage({ params }: DevicesPageProps) {
           </Badge>
         </div>
       </div>
-
-      <ProjectSubnav projectId={project.id} />
 
       <DeviceManager
         projectId={project.id}

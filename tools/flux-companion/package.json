@@ -1,0 +1,11 @@
+{
+  "name": "flux-companion",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "Opt-in loopback-only local Arduino CLI & Serial companion for FLUX Firmware Studio",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test companion.test.mjs"
+  }
+}
