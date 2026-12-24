@@ -2,7 +2,7 @@
 
 **Date:** 24 December 2026  
 **Branch:** `feat/phase-06-automation-intelligence` (branched from merged Phase 05 `main` commit `86544b7`)  
-**Phase Status:** **CODE & AUTOMATED CLOUD GATES PASSED — Interactive Browser & Physical Hardware Automation Checklist Pending Owner Verification**  
+**Phase Status:** **COMPLETE — Manual UI & Physical ESP32 Verification Passed; Regressions & Cloud Gates Passed (Ready for Merge to `main`)**  
 **Budget Spent:** ₹0 / $0 (Zero added EMQX rules, zero paid AI APIs, zero external messaging/alert SaaS; evaluated purely inside Supabase Free & Next.js)
 
 ---
@@ -51,8 +51,9 @@
 | Live Two-User Phase 06 Verification (`verify-phase06.mjs`) | `node tools/supabase-verify/verify-phase06.mjs` | **PASS** | Cross-project rule denied (`403`), direct `POST /alert_events` denied (`403`), threshold trigger + 300s cooldown dedup passed, `acknowledge_alert_event` RPC & Realtime isolation (`0` alerts to User B) verified |
 | Phase 01–05 Live Regressions | `verify-phase05.mjs`, `verify-phase04.mjs`, `verify-phase03.mjs`, `verify-phase02.mjs`, `verify-rls.mjs`, `verify-mqtt-poc.mjs --test-webhook` | **PASS** | All Phase 01–05 live suites passed cleanly |
 
-### 2.3 Pending Hardware / Browser Verification Checklist
-| Item | Status | Notes |
+### 2.3 Manual Verification, Automatic Schedule Execution Audit & Registry Status
+| Item | Status | Observed Verification & Operational Notes |
 |---|---|---|
-| **Interactive Automations UI & Physical ESP32 Verification** | **PENDING** | Awaiting owner verification in `/app/projects/<id>/automations` (threshold alert from live hardware telemetry, alert acknowledgement, and safe schedule Run Now -> ESP32 LED) before merging into `main`. |
-| **Standalone `FluxClient` GitHub Repo & `arduino/library-registry` PR** | **PENDING OWNER GITHUB REPO CREATION** | Local standalone repo & `0.1.0` ZIP ready at `release/FluxClient/` and `release/FluxClient-0.1.0.zip`; requires public repo creation (`hashiiym/FluxClient`) before push & PR submission. |
+| **Interactive Automations UI & Physical ESP32 Verification** | **PASS** | Owner verified live `/app/projects/<id>/automations` rule creation, physical ESP32 threshold alert & acknowledgement, and `Run Now` safety-guarded LED schedule execution + ACK. |
+| **Automatic Background Schedule Execution Audit** | **NOT ENABLED (MANUAL/API DISPATCH ONLY)** | Verified separately: `runDeviceScheduleNow()` + `POST /api/v1/projects/[id]/schedules/[scheduleId]/run` dispatches via `issueDeviceCommand()` and updates `last_run_at`/`next_run_at`. Unattended sub-hourly background execution is not active at ₹0/month (`pg_net` extension is absent on `moqgxqtnbjxplapkuwxl` and Vercel Hobby limits crons to once daily; telemetry/offline rules run automatically via DB triggers). |
+| **Standalone `FluxClient 0.1.0` Repo & Lint** | **PASS (PUSHED)** | Published to `https://github.com/hashiiym/FluxClient.git` (`main` @ `a07c48c`, tag `0.1.0`), `arduino-lint 1.3.0 --compliance strict --library-manager submit` passed post-push (`0 errors, 0 warnings`), `release/FluxClient-0.1.0.zip` packaged; GitHub Release & `arduino/library-registry` PR ready for owner submission. |

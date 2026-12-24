@@ -315,6 +315,66 @@ async function run() {
     const ackAJson = await ackA.json();
     assert.equal(ackAJson.ok, true);
     console.log("[PASS] Alert acknowledgement RPC & multi-tenant Realtime/RLS isolation verified");
+
+    // 8. Schedule safety_acknowledged guard & User B schedule RLS isolation
+    const ledDsRes = await fetch(`${SUPABASE_URL}/rest/v1/datastreams`, {
+      method: "POST",
+      headers: headers(userA.token),
+      body: JSON.stringify({
+        device_id: devA.id,
+        channel_key: "led",
+        name: "LED",
+        data_type: "boolean",
+        direction: "command",
+      }),
+    });
+    assert.equal(ledDsRes.status, 201);
+    const ledDs = (await ledDsRes.json())[0];
+
+    const unsafeSchedRes = await fetch(`${SUPABASE_URL}/rest/v1/device_schedules`, {
+      method: "POST",
+      headers: headers(userA.token),
+      body: JSON.stringify({
+        project_id: projectAId,
+        device_id: devA.id,
+        datastream_id: ledDs.id,
+        name: "Unsafe Schedule",
+        channel_key: "led",
+        target_value: true,
+        interval_minutes: 15,
+        safety_acknowledged: false,
+        created_by: userA.userId,
+      }),
+    });
+    assert.equal(unsafeSchedRes.ok, false, "Expected schedule without safety_acknowledged to be rejected");
+
+    const schedRes = await fetch(`${SUPABASE_URL}/rest/v1/device_schedules`, {
+      method: "POST",
+      headers: headers(userA.token),
+      body: JSON.stringify({
+        project_id: projectAId,
+        device_id: devA.id,
+        datastream_id: ledDs.id,
+        name: "Periodic Safe Check",
+        channel_key: "led",
+        target_value: false,
+        interval_minutes: 15,
+        safety_acknowledged: true,
+        next_run_at: new Date(Date.now() - 60000).toISOString(),
+        created_by: userA.userId,
+      }),
+    });
+    assert.equal(schedRes.status, 201);
+    const schedRow = (await schedRes.json())[0];
+    assert.equal(schedRow.last_run_at, null);
+
+    const schedBRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/device_schedules?project_id=eq.${projectAId}&select=id`,
+      { headers: headers(userB.token) }
+    );
+    const schedB = await schedBRes.json();
+    assert.equal(schedB.length, 0);
+    console.log("[PASS] Schedule safety guard, RLS isolation, and manual-dispatch baseline verified");
   } finally {
     if (realtimeClientB) {
       await realtimeClientB.removeAllChannels().catch(() => {});
