@@ -14,15 +14,24 @@ export const APPROVED_FQBNS = ["esp32:esp32:esp32"];
 export const ALLOWED_BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 export const ALLOWED_EXTENSIONS = [".ino", ".h", ".hpp", ".cpp", ".c"];
 
+export const DEFAULT_COMPILE_TIMEOUT_MS = 300000;
+export const DEFAULT_UPLOAD_TIMEOUT_MS = 90000;
+
 export const KNOWN_USB_UART_VIDS = {
   "10C4": "Silicon Labs CP210x",
   "1A86": "WCH CH340/CH341",
   "0403": "FTDI USB-UART",
   "303A": "Espressif USB JTAG/Serial",
-  "067B": "Prolific PL2303",
+  "067B": "Prolific PL203",
   "239A": "Adafruit USB",
   "2341": "Arduino USB",
 };
+
+export function clampTimeoutMs(raw, fallbackMs, minMs = 20000, maxMs = 600000) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallbackMs;
+  return Math.min(maxMs, Math.max(minMs, Math.round(n)));
+}
 
 export function isLoopbackAddress(addr) {
   if (!addr) return false;
@@ -116,8 +125,7 @@ export function normalizeHexVidPid(raw) {
 
 /**
  * Merges arduino-cli board list JSON entries, .NET port names, and Windows PnP captions.
- * Prioritizes USB-to-UART hardware adapters (including unknown-board ESP32 adapters like CP210x/CH340)
- * ahead of Bluetooth serial links, and sorts COM numbers numerically (COM6 before COM11).
+ * Prioritizes USB-to-UART hardware adapters ahead of Bluetooth links and sorts numerically.
  */
 export function mergeAndRankSerialPorts({ cliDetected = [], netPorts = [], pnpDevices = [] }) {
   const byAddr = new Map();
@@ -218,6 +226,12 @@ export function classifyCompanionError(rawMessage) {
       message: "Serial port is busy or locked by another app (such as Arduino IDE Serial Monitor). Close other monitors and retry.",
     };
   }
+  if (/timed out after|etimedout/i.test(msg)) {
+    return {
+      code: "TIMEOUT",
+      message: "Operation exceeded timeout budget cleanly and terminated child processes.",
+    };
+  }
   if (/no such file or directory.*arduino-cli|enoent.*arduino-cli/i.test(msg)) {
     return {
       code: "CLI_MISSING",
@@ -280,8 +294,13 @@ export function maskCompanionSecrets(line) {
     .replace(/(password|token|secret)\s*[:=]\s*["']?[^\s"']{4,}["']?/gi, "$1=[REDACTED]");
 }
 
-export function buildCompileArgs(fqbn, sketchDir, outDir) {
-  return ["compile", "--fqbn", fqbn, "--no-color", "--output-dir", outDir, sketchDir];
+export function buildCompileArgs(fqbn, sketchDir, outDir, buildCacheDir) {
+  const args = ["compile", "--fqbn", fqbn, "--no-color", "--output-dir", outDir];
+  if (buildCacheDir) {
+    args.push("--build-path", buildCacheDir);
+  }
+  args.push(sketchDir);
+  return args;
 }
 
 export function buildUploadArgs(fqbn, port, outDir, sketchDir) {

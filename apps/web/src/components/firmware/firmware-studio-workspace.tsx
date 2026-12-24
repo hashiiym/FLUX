@@ -177,7 +177,9 @@ export function FirmwareStudioWorkspace({
   const [bottomTab, setBottomTab] = useState<"output" | "serial">("output");
   const [bottomHeight, setBottomHeight] = useState<number>(210);
   const [jobId, setJobId] = useState<string | null>(null);
-  const [jobStatus, setJobStatus] = useState<"idle" | "running" | "succeeded" | "failed" | "cancelled">("idle");
+  const [jobStatus, setJobStatus] = useState<
+    "idle" | "compiling" | "uploading" | "succeeded" | "failed" | "cancelled"
+  >("idle");
   const [jobProgress, setJobProgress] = useState(0);
   const [compilerLogs, setCompilerLogs] = useState<string[]>([]);
 
@@ -194,6 +196,14 @@ export function FirmwareStudioWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const outputRef = useRef<HTMLPreElement | null>(null);
   const serialRef = useRef<HTMLPreElement | null>(null);
+  const portsInFlightRef = useRef(false);
+  const selectedPortRef = useRef(selectedPort);
+
+  const isJobBusy = jobStatus === "compiling" || jobStatus === "uploading";
+
+  useEffect(() => {
+    selectedPortRef.current = selectedPort;
+  }, [selectedPort]);
 
   const activeFile = files[activeFileIdx] ?? files[0]!;
   const lineCount = Math.max(1, (activeFile?.content ?? "").split("\n").length);
@@ -235,7 +245,9 @@ export function FirmwareStudioWorkspace({
 
   const refreshPorts = useCallback(
     async (silent = false) => {
-      if (!companionConnected) return;
+      if (!companionConnected || portsInFlightRef.current) return;
+      if (silent && (isJobBusy || serialRunning)) return;
+      portsInFlightRef.current = true;
       try {
         const res = await companionFetch("/api/ports");
         if (res.status === 401) {
@@ -245,10 +257,12 @@ export function FirmwareStudioWorkspace({
         }
         const json = await res.json();
         if (res.ok && json.success) {
+          if (json.suspendedDuringJob) return;
           const list = (json.data ?? []) as SerialPortEntry[];
           setPorts(list);
           setPortDiag((json.diagnostics ?? null) as PortDiagnostics | null);
-          if (list.length > 0 && (!selectedPort || !list.some((p) => p.address === selectedPort))) {
+          const currentSelected = selectedPortRef.current;
+          if (list.length > 0 && (!currentSelected || !list.some((p) => p.address === currentSelected))) {
             const preferred = list.find((p) => p.isUsb && !p.isBluetooth) ?? list[0]!;
             setSelectedPort(preferred.address);
           }
@@ -258,19 +272,21 @@ export function FirmwareStudioWorkspace({
         if (!silent) {
           setBannerError("Lost connection to local FLUX Companion (127.0.0.1:41935).");
         }
+      } finally {
+        portsInFlightRef.current = false;
       }
     },
-    [companionConnected, companionFetch, selectedPort]
+    [companionConnected, companionFetch, isJobBusy, serialRunning]
   );
 
-  // Auto-refresh COM ports every 8s when companion is paired (handles USB plug/unplug)
+  // Auto-refresh COM ports every 10s when companion is paired and idle (suspended during compile/upload/serial)
   useEffect(() => {
-    if (!companionConnected) return;
+    if (!companionConnected || isJobBusy || serialRunning) return;
     const id = window.setInterval(() => {
       void refreshPorts(true);
-    }, 8000);
+    }, 10000);
     return () => window.clearInterval(id);
-  }, [companionConnected, refreshPorts]);
+  }, [companionConnected, isJobBusy, serialRunning, refreshPorts]);
 
   async function connectCompanion(e?: React.FormEvent) {
     if (e) e.preventDefault();
@@ -325,40 +341,58 @@ export function FirmwareStudioWorkspace({
 
   // Poll compiler/upload job status + auto-resume Serial Monitor after upload
   useEffect(() => {
-    if (!jobId || jobStatus !== "running") return;
+    if (!jobId || !isJobBusy) return;
     const timer = window.setInterval(async () => {
       try {
         const res = await companionFetch(`/api/jobs/${jobId}`);
         const json = await res.json();
-        if (res.ok && json.success && json.data) {
-          setJobStatus(json.data.status);
-          setJobProgress(json.data.progress ?? 0);
-          setCompilerLogs(Array.isArray(json.data.logs) ? json.data.logs : []);
-          if (
-            json.data.status === "succeeded" &&
-            json.data.resumeSerial?.port &&
-            json.data.mode === "upload"
-          ) {
-            const { port, baudRate: rb } = json.data.resumeSerial as {
-              port: string;
-              baudRate: number;
-            };
-            const openRes = await companionFetch("/api/serial/open", {
-              method: "POST",
-              body: JSON.stringify({ port, baudRate: rb || baudRate }),
-            });
-            if (openRes.ok) {
-              setSerialRunning(true);
-              setBottomTab("serial");
-            }
+        if (!res.ok || !json.success || !json.data) {
+          setJobStatus("failed");
+          setJobProgress(100);
+          const errMsg = json.error || `Build job polling failed (HTTP ${res.status}).`;
+          setBannerError(errMsg);
+          setCompilerLogs((prev) => [...prev, `[ERROR] ${errMsg}`]);
+          return;
+        }
+        const nextStatus = json.data.status as
+          | "compiling"
+          | "uploading"
+          | "succeeded"
+          | "failed"
+          | "cancelled";
+        setJobStatus(nextStatus);
+        setJobProgress(json.data.progress ?? 0);
+        setCompilerLogs(Array.isArray(json.data.logs) ? json.data.logs : []);
+        if (nextStatus === "failed" && json.data.error) {
+          setBannerError(json.data.error);
+        }
+        if (
+          nextStatus === "succeeded" &&
+          json.data.resumeSerial?.port &&
+          json.data.mode === "upload"
+        ) {
+          const { port, baudRate: rb } = json.data.resumeSerial as {
+            port: string;
+            baudRate: number;
+          };
+          const openRes = await companionFetch("/api/serial/open", {
+            method: "POST",
+            body: JSON.stringify({ port, baudRate: rb || baudRate }),
+          });
+          if (openRes.ok) {
+            setSerialRunning(true);
+            setBottomTab("serial");
           }
         }
       } catch {
         setCompanionConnected(false);
+        setJobStatus("failed");
+        setJobProgress(100);
+        setBannerError("Lost connection to local FLUX Companion while checking build status.");
       }
-    }, 800);
+    }, 600);
     return () => window.clearInterval(timer);
-  }, [baudRate, companionFetch, jobId, jobStatus]);
+  }, [baudRate, companionFetch, isJobBusy, jobId]);
 
   // Poll Serial Monitor logs
   useEffect(() => {
@@ -407,6 +441,7 @@ export function FirmwareStudioWorkspace({
   }
 
   async function runBuild(mode: "compile" | "upload") {
+    if (isJobBusy) return;
     setBannerError(null);
     setBannerOk(null);
     if (!companionConnected) {
@@ -427,7 +462,21 @@ export function FirmwareStudioWorkspace({
       setUploadConfirmOpen(false);
     }
 
+    const initialLogs = [
+      ...(mode === "upload" && selectedDevice?.hardware_type === "virtual_simulator"
+        ? [
+            "[WARN] Selected FLUX device is a Virtual Simulator. Physical ESP32 upload requires provisioning an ESP32 hardware device for live MQTT telemetry.",
+          ]
+        : []),
+      mode === "upload"
+        ? `[BUILD] Starting verify + upload for ${boardFqbn} on ${selectedPort}...`
+        : `[BUILD] Starting verify compile for ${boardFqbn}...`,
+    ];
     setBottomTab("output");
+    setJobStatus("compiling");
+    setJobProgress(8);
+    setCompilerLogs(initialLogs);
+
     try {
       const res = await companionFetch(mode === "upload" ? "/api/upload" : "/api/compile", {
         method: "POST",
@@ -440,15 +489,25 @@ export function FirmwareStudioWorkspace({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setBannerError(json.error || `Failed to start ${mode}.`);
+        const msg = json.error || `Failed to start ${mode} (HTTP ${res.status}).`;
+        setJobStatus("failed");
+        setJobProgress(100);
+        setBannerError(msg);
+        setCompilerLogs((prev) => [...prev, `[ERROR] ${msg}`]);
         return;
       }
       setJobId(json.data.jobId);
-      setJobStatus("running");
-      setJobProgress(10);
-      setCompilerLogs([`Starting ${mode}...`]);
+      setJobStatus(
+        (json.data.status as "compiling" | "uploading" | undefined) ?? "compiling"
+      );
+      setJobProgress(12);
     } catch {
-      setBannerError("Local companion request failed.");
+      const msg =
+        "Local companion request failed. Check that server.mjs is running on 127.0.0.1:41935.";
+      setJobStatus("failed");
+      setJobProgress(100);
+      setBannerError(msg);
+      setCompilerLogs((prev) => [...prev, `[ERROR] ${msg}`]);
     }
   }
 
@@ -702,6 +761,24 @@ export function FirmwareStudioWorkspace({
         </div>
       )}
 
+      {selectedDevice?.hardware_type === "virtual_simulator" && (
+        <div role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <strong>Virtual device selected:</strong> {selectedDevice.name} runs inside FLUX without
+          physical ESP32 firmware. Select or register a physical ESP32 device before provisioning
+          and flashing hardware.
+        </div>
+      )}
+
+      {companionConnected &&
+        companionStatus &&
+        (!companionStatus.esp32CoreInstalled || companionStatus.libraries?.FluxClient === false) && (
+          <div role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+            {!companionStatus.esp32CoreInstalled
+              ? "ESP32 board core (esp32:esp32) not found in Arduino CLI. Run: arduino-cli core install esp32:esp32"
+              : "FluxClient library was not detected in your Arduino libraries folder. Install FluxClient 0.1.0 before compiling FLUX sketches."}
+          </div>
+        )}
+
       {studioMode === "webflash" && (
         <WebFlashPanel
           deviceId={selectedDevice?.id}
@@ -803,7 +880,7 @@ export function FirmwareStudioWorkspace({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  disabled={!companionConnected}
+                  disabled={!companionConnected || isJobBusy}
                   onClick={() => void refreshPorts(false)}
                   aria-label="Refresh COM ports"
                 >
@@ -817,17 +894,17 @@ export function FirmwareStudioWorkspace({
                 type="button"
                 size="sm"
                 variant="secondary"
-                disabled={jobStatus === "running"}
+                disabled={isJobBusy}
                 onClick={() => void runBuild("compile")}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Verify
+                {jobStatus === "compiling" ? "Compiling..." : "Verify"}
               </Button>
 
               <Button
                 type="button"
                 size="sm"
-                disabled={jobStatus === "running"}
+                disabled={isJobBusy}
                 onClick={() => {
                   if (!companionConnected) {
                     setCompanionModalOpen(true);
@@ -841,10 +918,10 @@ export function FirmwareStudioWorkspace({
                 }}
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                Upload
+                {jobStatus === "uploading" ? "Uploading..." : "Upload"}
               </Button>
 
-              {jobStatus === "running" && (
+              {isJobBusy && (
                 <Button type="button" size="sm" variant="destructive" onClick={() => void cancelBuild()}>
                   <Square className="h-3.5 w-3.5" aria-hidden="true" />
                   Stop
@@ -1151,11 +1228,21 @@ export function FirmwareStudioWorkspace({
                           ? "success"
                           : jobStatus === "failed"
                             ? "destructive"
-                            : "brand"
+                            : jobStatus === "cancelled"
+                              ? "warning"
+                              : "brand"
                       }
                       className="text-[10px]"
                     >
-                      {jobStatus}
+                      {jobStatus === "compiling"
+                        ? "Compiling"
+                        : jobStatus === "uploading"
+                          ? "Uploading"
+                          : jobStatus === "succeeded"
+                            ? "Success"
+                            : jobStatus === "failed"
+                              ? "Failed"
+                              : "Cancelled"}
                     </Badge>
                   )}
                 </button>
@@ -1237,7 +1324,7 @@ export function FirmwareStudioWorkspace({
               </div>
             </div>
 
-            {jobStatus === "running" && bottomTab === "output" && (
+            {isJobBusy && bottomTab === "output" && (
               <div className="h-1 w-full overflow-hidden bg-elevated">
                 <div
                   className="h-full bg-brand transition-[width] duration-200"

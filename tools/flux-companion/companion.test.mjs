@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildCompileArgs,
+  clampTimeoutMs,
   classifyCompanionError,
   isAllowedOrigin,
   isLoopbackAddress,
@@ -70,6 +72,25 @@ test("compile & upload validators enforce approved FQBN, valid port, and overwri
     true
   );
   assert.equal(validateSerialPort("/dev/ttyUSB0"), true);
+  assert.equal(clampTimeoutMs("9999999", 300000), 600000);
+  assert.equal(clampTimeoutMs("bad", 300000), 300000);
+  const compileArgs = buildCompileArgs(
+    "esp32:esp32:esp32",
+    "C:/temp/flux_sketch",
+    "C:/temp/build",
+    "C:/temp/cache"
+  );
+  assert.deepEqual(compileArgs, [
+    "compile",
+    "--fqbn",
+    "esp32:esp32:esp32",
+    "--no-color",
+    "--output-dir",
+    "C:/temp/build",
+    "--build-path",
+    "C:/temp/cache",
+    "C:/temp/flux_sketch",
+  ]);
 });
 
 test("mergeAndRankSerialPorts prioritizes unknown-board USB CP210x adapters ahead of Bluetooth links", () => {
@@ -101,8 +122,9 @@ test("mergeAndRankSerialPorts prioritizes unknown-board USB CP210x adapters ahea
   assert.equal(ranked[2].address, "COM11");
 });
 
-test("classifyCompanionError distinguishes port busy, missing CLI, and bootloader issues", () => {
+test("classifyCompanionError distinguishes port busy, timeout, missing CLI, and bootloader issues", () => {
   assert.equal(classifyCompanionError("Access to the port 'COM6' is denied.").code, "PORT_BUSY");
+  assert.equal(classifyCompanionError("Operation timed out after 90s").code, "TIMEOUT");
   assert.equal(classifyCompanionError("Failed to connect to ESP32: Timed out waiting for packet header").code, "BOOTLOADER_TIMEOUT");
   assert.equal(classifyCompanionError("platform 'esp32:esp32' not found").code, "ESP32_CORE_MISSING");
 });

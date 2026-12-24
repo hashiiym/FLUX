@@ -3,12 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawn, execFileSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { promisify } from "node:util";
 import {
   ALLOWED_BAUD_RATES,
   APPROVED_FQBNS,
+  DEFAULT_COMPILE_TIMEOUT_MS,
+  DEFAULT_UPLOAD_TIMEOUT_MS,
   buildCompileArgs,
   buildUploadArgs,
+  clampTimeoutMs,
   classifyCompanionError,
   detectArduinoCliPath,
   isAllowedOrigin,
@@ -21,6 +25,8 @@ import {
   verifyCompanionToken,
 } from "./companion-core.mjs";
 
+const execFileAsync = promisify(execFile);
+
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.FLUX_COMPANION_PORT || 41935);
 const EXTRA_ORIGINS = (process.env.FLUX_COMPANION_ORIGINS || "")
@@ -30,8 +36,22 @@ const EXTRA_ORIGINS = (process.env.FLUX_COMPANION_ORIGINS || "")
 const SESSION_TOKEN =
   process.env.FLUX_COMPANION_TOKEN?.trim() || crypto.randomBytes(24).toString("hex");
 const ARDUINO_CLI = detectArduinoCliPath();
+const COMPILE_TIMEOUT_MS = clampTimeoutMs(
+  process.env.FLUX_COMPILE_TIMEOUT_MS,
+  DEFAULT_COMPILE_TIMEOUT_MS
+);
+const UPLOAD_TIMEOUT_MS = clampTimeoutMs(
+  process.env.FLUX_UPLOAD_TIMEOUT_MS,
+  DEFAULT_UPLOAD_TIMEOUT_MS
+);
 
 const jobs = new Map();
+let activeJobId = null;
+let inFlightPortsPromise = null;
+let cachedPortsResponse = null;
+let cachedStatusResponse = null;
+let cachedStatusFetchedAt = 0;
+
 let activeSerial = {
   proc: null,
   port: null,
@@ -41,6 +61,16 @@ let activeSerial = {
   error: null,
   errorCode: null,
 };
+
+function isJobBusy(job) {
+  return job && (job.status === "compiling" || job.status === "uploading");
+}
+
+function getActiveJob() {
+  if (!activeJobId) return null;
+  const j = jobs.get(activeJobId);
+  return isJobBusy(j) ? j : null;
+}
 
 function sendJson(res, status, body, origin) {
   const headers = {
@@ -80,25 +110,45 @@ function readJsonBody(req) {
   });
 }
 
-function getToolingStatus() {
+function killProcessTree(proc) {
+  if (!proc || proc.killed) return;
+  if (process.platform === "win32" && proc.pid) {
+    spawn("taskkill.exe", ["/PID", String(proc.pid), "/T", "/F"], { shell: false });
+    return;
+  }
   try {
-    const versionOut = execFileSync(ARDUINO_CLI, ["version"], { encoding: "utf8", timeout: 5000 });
-    const coreOut = execFileSync(ARDUINO_CLI, ["core", "list", "--format", "json"], {
-      encoding: "utf8",
-      timeout: 8000,
-    });
-    const libOut = execFileSync(ARDUINO_CLI, ["lib", "list", "--format", "json"], {
-      encoding: "utf8",
-      timeout: 8000,
-    });
-    const coresJson = JSON.parse(coreOut);
+    proc.kill("SIGTERM");
+  } catch {
+    // Ignore
+  }
+}
+
+async function getToolingStatusAsync(forceRefresh = false) {
+  if (!forceRefresh && cachedStatusResponse && Date.now() - cachedStatusFetchedAt < 60000) {
+    return cachedStatusResponse;
+  }
+  try {
+    const [verRes, coreRes, libRes] = await Promise.all([
+      execFileAsync(ARDUINO_CLI, ["version"], { encoding: "utf8", timeout: 10000 }),
+      execFileAsync(ARDUINO_CLI, ["core", "list", "--format", "json"], {
+        encoding: "utf8",
+        timeout: 15000,
+      }),
+      execFileAsync(ARDUINO_CLI, ["lib", "list", "--format", "json"], {
+        encoding: "utf8",
+        timeout: 15000,
+      }),
+    ]);
+
+    const coresJson = JSON.parse(coreRes.stdout);
     const coreList = Array.isArray(coresJson.platforms)
       ? coresJson.platforms
       : Array.isArray(coresJson)
         ? coresJson
         : [];
     const esp32Core = coreList.some((c) => c?.id === "esp32:esp32" || c?.ID === "esp32:esp32");
-    const libsJson = JSON.parse(libOut);
+
+    const libsJson = JSON.parse(libRes.stdout);
     const libList = Array.isArray(libsJson.installed_libraries)
       ? libsJson.installed_libraries
       : Array.isArray(libsJson)
@@ -106,10 +156,10 @@ function getToolingStatus() {
         : [];
     const libNames = new Set(libList.map((l) => l?.library?.name || l?.Name).filter(Boolean));
 
-    return {
+    const result = {
       cliFound: true,
       cliPath: ARDUINO_CLI,
-      cliVersion: versionOut.trim().split(/\r?\n/)[0],
+      cliVersion: verRes.stdout.trim().split(/\r?\n/)[0],
       approvedBoards: APPROVED_FQBNS,
       esp32CoreInstalled: esp32Core,
       libraries: {
@@ -118,6 +168,9 @@ function getToolingStatus() {
         ArduinoJson: libNames.has("ArduinoJson"),
       },
     };
+    cachedStatusResponse = result;
+    cachedStatusFetchedAt = Date.now();
+    return result;
   } catch (err) {
     const classified = classifyCompanionError(err instanceof Error ? err.message : "");
     return {
@@ -133,77 +186,120 @@ function getToolingStatus() {
   }
 }
 
-function listSerialPortsWithDiagnostics() {
-  let cliDetected = [];
-  let cliBoardListOk = false;
-  const netPorts = [];
-  let pnpDevices = [];
-
-  try {
-    const raw = execFileSync(ARDUINO_CLI, ["board", "list", "--format", "json"], {
-      encoding: "utf8",
-      timeout: 8000,
-    });
-    const parsed = JSON.parse(raw);
-    cliDetected = Array.isArray(parsed.detected_ports)
-      ? parsed.detected_ports
-      : Array.isArray(parsed)
-        ? parsed
-        : [];
-    cliBoardListOk = true;
-  } catch {
-    // Fallback to Windows enumerators below
-  }
-
-  if (process.platform === "win32") {
-    try {
-      const psCmd = [
-        "$n = [System.IO.Ports.SerialPort]::GetPortNames()",
-        "$p = Get-CimInstance Win32_PnPEntity -Filter \"Caption LIKE '%(COM%'\" | Select-Object Name, DeviceID",
-        "[pscustomobject]@{ net = @($n); pnp = @($p) } | ConvertTo-Json -Compress -Depth 3",
-      ].join("; ");
-      const out = execFileSync("powershell.exe", ["-NoProfile", "-Command", psCmd], {
-        encoding: "utf8",
-        timeout: 6000,
-      });
-      const parsed = JSON.parse(out);
-      if (Array.isArray(parsed.net)) netPorts.push(...parsed.net);
-      else if (typeof parsed.net === "string") netPorts.push(parsed.net);
-      if (Array.isArray(parsed.pnp)) pnpDevices = parsed.pnp;
-      else if (parsed.pnp && typeof parsed.pnp === "object") pnpDevices = [parsed.pnp];
-    } catch {
-      // Ignore WMI/PowerShell fallback failures
+async function listSerialPortsWithDiagnosticsAsync(includeDeepCli = false) {
+  if (getActiveJob()) {
+    if (cachedPortsResponse) {
+      return {
+        ...cachedPortsResponse,
+        diagnostics: { ...cachedPortsResponse.diagnostics, suspendedDuringJob: true },
+      };
     }
-  }
-
-  const ports = mergeAndRankSerialPorts({ cliDetected, netPorts, pnpDevices });
-  const usbCount = ports.filter((p) => p.isUsb && !p.isBluetooth).length;
-  const bluetoothCount = ports.filter((p) => p.isBluetooth).length;
-
-  let diagnostic = null;
-  if (ports.length === 0) {
-    diagnostic = {
-      code: "NO_PORT_DETECTED",
-      message: "No serial ports detected. Check USB data cable, board power LED, and CP210x/CH340 driver.",
-    };
-  } else if (usbCount === 0 && bluetoothCount > 0) {
-    diagnostic = {
-      code: "USB_DRIVER_MISSING",
-      message:
-        "Only Bluetooth serial links detected (no USB-UART adapter). Connect ESP32 via a data USB cable or install CP210x/CH340 drivers.",
+    return {
+      ports: [],
+      diagnostics: {
+        totalPorts: 0,
+        usbAdapterCount: 0,
+        bluetoothPortCount: 0,
+        suspendedDuringJob: true,
+        issue: null,
+      },
     };
   }
 
-  return {
-    ports,
-    diagnostics: {
-      cliBoardListOk,
-      totalPorts: ports.length,
-      usbAdapterCount: usbCount,
-      bluetoothPortCount: bluetoothCount,
-      issue: diagnostic,
-    },
-  };
+  if (inFlightPortsPromise) {
+    return inFlightPortsPromise;
+  }
+
+  inFlightPortsPromise = (async () => {
+    let cliDetected = [];
+    let cliBoardListOk = false;
+    const netPorts = [];
+    let pnpDevices = [];
+
+    const winTask =
+      process.platform === "win32"
+        ? execFileAsync(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-Command",
+              [
+                "$n = [System.IO.Ports.SerialPort]::GetPortNames()",
+                "$p = Get-CimInstance Win32_PnPEntity -Filter \"Caption LIKE '%(COM%'\" | Select-Object Name, DeviceID",
+                "[pscustomobject]@{ net = @($n); pnp = @($p) } | ConvertTo-Json -Compress -Depth 3",
+              ].join("; "),
+            ],
+            { encoding: "utf8", timeout: 10000 }
+          )
+            .then((res) => {
+              const parsed = JSON.parse(res.stdout);
+              if (Array.isArray(parsed.net)) netPorts.push(...parsed.net);
+              else if (typeof parsed.net === "string") netPorts.push(parsed.net);
+              if (Array.isArray(parsed.pnp)) pnpDevices = parsed.pnp;
+              else if (parsed.pnp && typeof parsed.pnp === "object") pnpDevices = [parsed.pnp];
+            })
+            .catch(() => {})
+        : Promise.resolve();
+
+    // Only invoke slow `arduino-cli board list` on non-Windows or explicit ?deep=1;
+    // on Windows fast Win32_PnPEntity + SerialPort finishes in ~1.1s without serial-discovery timeout.
+    const cliTask =
+      process.platform !== "win32" || includeDeepCli
+        ? execFileAsync(ARDUINO_CLI, ["board", "list", "--format", "json"], {
+            encoding: "utf8",
+            timeout: 16000,
+          })
+            .then((res) => {
+              const parsed = JSON.parse(res.stdout);
+              cliDetected = Array.isArray(parsed.detected_ports)
+                ? parsed.detected_ports
+                : Array.isArray(parsed)
+                  ? parsed
+                  : [];
+              cliBoardListOk = true;
+            })
+            .catch(() => {})
+        : Promise.resolve();
+
+    await Promise.all([winTask, cliTask]);
+
+    const ports = mergeAndRankSerialPorts({ cliDetected, netPorts, pnpDevices });
+    const usbCount = ports.filter((p) => p.isUsb && !p.isBluetooth).length;
+    const bluetoothCount = ports.filter((p) => p.isBluetooth).length;
+
+    let diagnostic = null;
+    if (ports.length === 0) {
+      diagnostic = {
+        code: "NO_PORT_DETECTED",
+        message:
+          "No serial ports detected. Check USB data cable, board power LED, and CP210x/CH340 driver.",
+      };
+    } else if (usbCount === 0 && bluetoothCount > 0) {
+      diagnostic = {
+        code: "USB_DRIVER_MISSING",
+        message:
+          "Only Bluetooth serial links detected (no USB-UART adapter). Connect ESP32 via a data USB cable or install CP210x/CH340 drivers.",
+      };
+    }
+
+    const result = {
+      ports,
+      diagnostics: {
+        cliBoardListOk,
+        totalPorts: ports.length,
+        usbAdapterCount: usbCount,
+        bluetoothPortCount: bluetoothCount,
+        suspendedDuringJob: false,
+        issue: diagnostic,
+      },
+    };
+    cachedPortsResponse = result;
+    return result;
+  })().finally(() => {
+    inFlightPortsPromise = null;
+  });
+
+  return inFlightPortsPromise;
 }
 
 function stopSerialMonitor() {
@@ -221,11 +317,7 @@ function stopSerialMonitor() {
       // Ignore
     }
     const forceKill = setTimeout(() => {
-      try {
-        proc.kill();
-      } catch {
-        // Ignore
-      }
+      killProcessTree(proc);
       activeSerial.proc = null;
       activeSerial.running = false;
       activeSerial.port = null;
@@ -236,7 +328,7 @@ function stopSerialMonitor() {
       activeSerial.proc = null;
       activeSerial.running = false;
       activeSerial.port = null;
-      setTimeout(resolve, 150);
+      setTimeout(resolve, 200);
     });
   });
 }
@@ -333,7 +425,8 @@ function startSerialMonitor(port, baudRate) {
 }
 
 function createTempSketchWorkspace(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "flux-studio-"));
+  const root = path.join(os.tmpdir(), "flux-studio-workspace");
+  fs.rmSync(root, { recursive: true, force: true });
   const sketchName = "flux_sketch";
   const sketchDir = path.join(root, sketchName);
   const outDir = path.join(root, "build");
@@ -356,6 +449,11 @@ function createTempSketchWorkspace(files) {
 }
 
 async function startBuildJob({ mode, fqbn, files, port }) {
+  const existing = getActiveJob();
+  if (existing) {
+    return { conflict: true, activeJobId: existing.id };
+  }
+
   const jobId = crypto.randomUUID();
   let workspace;
   try {
@@ -371,9 +469,10 @@ async function startBuildJob({ mode, fqbn, files, port }) {
       errorCode: "WORKSPACE_ERROR",
       resumeSerial: null,
       proc: null,
+      timeoutHandle: null,
     };
     jobs.set(jobId, failedJob);
-    return failedJob;
+    return { conflict: false, job: failedJob };
   }
 
   let resumeSerial = null;
@@ -385,20 +484,40 @@ async function startBuildJob({ mode, fqbn, files, port }) {
   const job = {
     id: jobId,
     mode,
-    status: "running",
-    progress: 10,
+    status: "compiling",
+    progress: 8,
     logs: [
-      `[FLUX Companion] Starting ${mode} for ${fqbn}${port ? ` on ${port}` : ""}...`,
-      ...(resumeSerial ? [`[FLUX Companion] Released Serial Monitor on ${port} for upload.`] : []),
+      `[FLUX Companion] Compiling ${fqbn} in ${workspace.sketchDir}${port ? ` (target port: ${port})` : ""}...`,
+      ...(resumeSerial ? [`[FLUX Companion] Paused Serial Monitor on ${port} for upload.`] : []),
     ],
     exitCode: null,
     errorCode: null,
+    error: null,
     resumeSerial,
     proc: null,
+    timeoutHandle: null,
+    heartbeatHandle: null,
   };
   jobs.set(jobId, job);
+  activeJobId = jobId;
 
-  const cleanupWorkspace = () => {
+  const buildCacheDir = path.join(
+    os.tmpdir(),
+    "flux-studio-build-cache",
+    fqbn.replace(/[^a-z0-9_-]/gi, "_")
+  );
+  fs.mkdirSync(buildCacheDir, { recursive: true });
+
+  const cleanup = () => {
+    if (job.timeoutHandle) {
+      clearTimeout(job.timeoutHandle);
+      job.timeoutHandle = null;
+    }
+    if (job.heartbeatHandle) {
+      clearInterval(job.heartbeatHandle);
+      job.heartbeatHandle = null;
+    }
+    if (activeJobId === job.id) activeJobId = null;
     try {
       fs.rmSync(workspace.root, { recursive: true, force: true });
     } catch {
@@ -406,70 +525,123 @@ async function startBuildJob({ mode, fqbn, files, port }) {
     }
   };
 
-  const runStage = (cmdArgs, nextOnZero) => {
+  const runStage = (stageName, stageTimeoutMs, cmdArgs, nextOnZero) => {
+    job.status = stageName;
     const proc = spawn(ARDUINO_CLI, cmdArgs, { shell: false });
     job.proc = proc;
+
+    const stageStartedAt = Date.now();
+    if (job.heartbeatHandle) clearInterval(job.heartbeatHandle);
+    job.heartbeatHandle = setInterval(() => {
+      if (!isJobBusy(job)) return;
+      const elapsedSec = Math.round((Date.now() - stageStartedAt) / 1000);
+      job.logs.push(`[FLUX Companion] Still ${stageName} (${elapsedSec}s elapsed)...`);
+      if (job.logs.length > 500) job.logs = job.logs.slice(-500);
+      if (stageName === "compiling" && job.progress < (nextOnZero ? 58 : 88)) {
+        job.progress += 4;
+      } else if (stageName === "uploading" && job.progress < 94) {
+        job.progress += 4;
+      }
+    }, 10000);
+
+    if (job.timeoutHandle) clearTimeout(job.timeoutHandle);
+    job.timeoutHandle = setTimeout(() => {
+      if (!isJobBusy(job)) return;
+      const timeoutMsg = `${stageName} timed out after ${Math.round(stageTimeoutMs / 1000)}s and was terminated.`;
+      job.logs.push(`[ERROR] ${timeoutMsg}`);
+      job.status = "failed";
+      job.errorCode = "TIMEOUT";
+      job.error = timeoutMsg;
+      job.exitCode = 124;
+      job.progress = 100;
+      killProcessTree(proc);
+      cleanup();
+    }, stageTimeoutMs);
 
     const pushOutput = (chunk) => {
       for (const rawLine of chunk.toString("utf8").split(/\r?\n/)) {
         const line = maskCompanionSecrets(rawLine);
         if (!line.trim()) continue;
         job.logs.push(line);
-        if (job.logs.length > 400) job.logs = job.logs.slice(-400);
-        if (job.progress < 85) job.progress += 3;
+        if (job.logs.length > 500) job.logs = job.logs.slice(-500);
+        if (stageName === "compiling" && job.progress < (nextOnZero ? 60 : 90)) {
+          job.progress += 2;
+        } else if (stageName === "uploading" && job.progress < 95) {
+          job.progress += 3;
+        }
       }
     };
 
     proc.stdout.on("data", pushOutput);
     proc.stderr.on("data", pushOutput);
+
     proc.on("error", (err) => {
+      if (job.status === "cancelled" || job.status === "failed") return;
       const classified = classifyCompanionError(err.message);
       job.logs.push(`[ERROR] ${classified.message}`);
       job.errorCode = classified.code;
+      job.error = classified.message;
       job.status = "failed";
       job.exitCode = 1;
       job.progress = 100;
       job.proc = null;
-      cleanupWorkspace();
+      cleanup();
     });
+
     proc.on("close", (code) => {
-      if (job.status === "cancelled") {
-        job.progress = 100;
+      if (job.heartbeatHandle) {
+        clearInterval(job.heartbeatHandle);
+        job.heartbeatHandle = null;
+      }
+      if (job.status === "cancelled" || job.status === "failed") {
         job.proc = null;
-        cleanupWorkspace();
+        cleanup();
         return;
       }
       if (code === 0 && nextOnZero) {
         job.progress = 65;
-        job.logs.push(`[FLUX Companion] Compilation passed. Uploading to ${port}...`);
+        job.logs.push(`[FLUX Companion] Compile succeeded. Uploading to ${port}...`);
         nextOnZero();
         return;
       }
       if (code !== 0) {
-        const combined = job.logs.slice(-10).join("\n");
+        const combined = job.logs.slice(-12).join("\n");
         const classified = classifyCompanionError(combined);
         job.errorCode = classified.code;
+        job.error =
+          classified.code !== "COMPANION_ERROR"
+            ? classified.message
+            : `Arduino CLI ${stageName} failed (exit code ${code ?? 1}). See Compiler Output for details.`;
         if (classified.code !== "COMPANION_ERROR") {
           job.logs.push(`[HINT] ${classified.message}`);
         }
+        job.status = "failed";
+      } else {
+        job.logs.push(
+          mode === "upload"
+            ? `[FLUX Companion] Upload to ${port} succeeded (exit 0).`
+            : `[FLUX Companion] Verify / compile succeeded (exit 0).`
+        );
+        job.status = "succeeded";
       }
-      job.status = code === 0 ? "succeeded" : "failed";
       job.exitCode = code ?? 1;
       job.progress = 100;
       job.proc = null;
-      cleanupWorkspace();
+      cleanup();
     });
   };
 
-  const compileArgs = buildCompileArgs(fqbn, workspace.sketchDir, workspace.outDir);
+  const compileArgs = buildCompileArgs(fqbn, workspace.sketchDir, workspace.outDir, buildCacheDir);
   if (mode === "upload") {
     const uploadArgs = buildUploadArgs(fqbn, port, workspace.outDir, workspace.sketchDir);
-    runStage(compileArgs, () => runStage(uploadArgs, null));
+    runStage("compiling", COMPILE_TIMEOUT_MS, compileArgs, () =>
+      runStage("uploading", UPLOAD_TIMEOUT_MS, uploadArgs, null)
+    );
   } else {
-    runStage(compileArgs, null);
+    runStage("compiling", COMPILE_TIMEOUT_MS, compileArgs, null);
   }
 
-  return job;
+  return { conflict: false, job };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -505,7 +677,7 @@ const server = http.createServer(async (req, res) => {
     sendJson(
       res,
       200,
-      { ok: true, service: "flux-companion", version: "0.9.1", requiresPairing: true },
+      { ok: true, service: "flux-companion", version: "0.9.2", requiresPairing: true },
       origin
     );
     return;
@@ -520,12 +692,15 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname === "/api/status") {
-    sendJson(res, 200, { success: true, data: getToolingStatus() }, origin);
+    const refresh = url.searchParams.get("refresh") === "1";
+    const statusData = await getToolingStatusAsync(refresh);
+    sendJson(res, 200, { success: true, data: statusData }, origin);
     return;
   }
 
   if (req.method === "GET" && url.pathname === "/api/ports") {
-    const result = listSerialPortsWithDiagnostics();
+    const deep = url.searchParams.get("deep") === "1";
+    const result = await listSerialPortsWithDiagnosticsAsync(deep);
     sendJson(res, 200, { success: true, data: result.ports, diagnostics: result.diagnostics }, origin);
     return;
   }
@@ -538,8 +713,17 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { success: false, error: valid.message }, origin);
         return;
       }
-      const job = await startBuildJob({ mode: "compile", fqbn: valid.fqbn, files: valid.files });
-      sendJson(res, 202, { success: true, data: { jobId: job.id } }, origin);
+      const started = await startBuildJob({ mode: "compile", fqbn: valid.fqbn, files: valid.files });
+      if (started.conflict) {
+        sendJson(
+          res,
+          409,
+          { success: false, error: "A compile or upload job is already in progress." },
+          origin
+        );
+        return;
+      }
+      sendJson(res, 202, { success: true, data: { jobId: started.job.id } }, origin);
     } catch (err) {
       sendJson(
         res,
@@ -559,13 +743,22 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { success: false, error: valid.message }, origin);
         return;
       }
-      const job = await startBuildJob({
+      const started = await startBuildJob({
         mode: "upload",
         fqbn: valid.fqbn,
         files: valid.files,
         port: valid.port,
       });
-      sendJson(res, 202, { success: true, data: { jobId: job.id } }, origin);
+      if (started.conflict) {
+        sendJson(
+          res,
+          409,
+          { success: false, error: "A compile or upload job is already in progress." },
+          origin
+        );
+        return;
+      }
+      sendJson(res, 202, { success: true, data: { jobId: started.job.id } }, origin);
     } catch (err) {
       sendJson(
         res,
@@ -596,6 +789,7 @@ const server = http.createServer(async (req, res) => {
           progress: job.progress,
           exitCode: job.exitCode,
           errorCode: job.errorCode,
+          error: job.error ?? null,
           resumeSerial: job.resumeSerial,
           logs: job.logs,
         },
@@ -612,20 +806,29 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 404, { success: false, error: "Job not found." }, origin);
       return;
     }
-    if (job.status === "running" && job.proc) {
+    if (isJobBusy(job) && job.proc) {
       job.status = "cancelled";
+      job.progress = 100;
       job.logs.push("[FLUX Companion] Cancelled by user.");
-      try {
-        job.proc.kill();
-      } catch {
-        // Ignore
-      }
+      if (job.timeoutHandle) clearTimeout(job.timeoutHandle);
+      if (job.heartbeatHandle) clearInterval(job.heartbeatHandle);
+      killProcessTree(job.proc);
+      if (activeJobId === job.id) activeJobId = null;
     }
     sendJson(res, 200, { success: true, data: { id: job.id, status: job.status } }, origin);
     return;
   }
 
   if (req.method === "POST" && url.pathname === "/api/serial/open") {
+    if (getActiveJob()) {
+      sendJson(
+        res,
+        409,
+        { success: false, error: "Cannot open Serial Monitor during an active build or upload." },
+        origin
+      );
+      return;
+    }
     try {
       const body = await readJsonBody(req);
       const port = typeof body.port === "string" ? body.port.trim() : "";
@@ -722,8 +925,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`\nFLUX Local Companion v0.9.1 listening on http://${HOST}:${PORT}`);
+  console.log(`\nFLUX Local Companion v0.9.2 listening on http://${HOST}:${PORT}`);
   console.log(`Arduino CLI: ${ARDUINO_CLI}`);
+  console.log(`Timeouts: compile=${COMPILE_TIMEOUT_MS / 1000}s, upload=${UPLOAD_TIMEOUT_MS / 1000}s`);
   console.log(`Pairing Token (paste into FLUX Firmware Studio): ${SESSION_TOKEN}`);
-  console.log(`Security: Loopback-only, PNA + Origin-checked, token-required, ESP32-WROOM allowlisted.\n`);
+  console.log(`Security: Async child processes, loopback-only, PNA + Origin-checked, token-required.\n`);
 });
