@@ -4,11 +4,13 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { DeviceDetailView } from "@/components/devices/device-detail-view";
 import { ProjectSubnav } from "@/components/devices/project-subnav";
+import { listDeviceCommands } from "@/lib/commands-service";
 import { getDeviceLatestState, listDatastreamsForDevice } from "@/lib/datastreams-service";
 import { getDeviceByIdForProject } from "@/lib/devices-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { provisioningAdapter } from "@/lib/provisioning-adapter";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getDeviceTelemetryHistory } from "@/lib/telemetry-history-service";
 
 export const metadata = {
   title: "Device Details",
@@ -40,23 +42,26 @@ export default async function DeviceDetailPage({ params }: DeviceDetailPageProps
   const device = deviceRes.data;
   const todayUtc = new Date().toISOString().slice(0, 10);
 
-  const [streamsRes, statesRes, telemetryRes, usageRes] = await Promise.all([
-    listDatastreamsForDevice(supabase, id, deviceId),
-    getDeviceLatestState(supabase, device.id),
-    supabase
-      .from("telemetry")
-      .select("id, message_id, recorded_at, received_at, values")
-      .eq("device_id", device.id)
-      .order("received_at", { ascending: false })
-      .limit(10),
-    supabase
-      .from("usage_daily")
-      .select("*")
-      .eq("scope_type", "device")
-      .eq("scope_id", device.id)
-      .eq("usage_date", todayUtc)
-      .maybeSingle(),
-  ]);
+  const [streamsRes, statesRes, telemetryRes, usageRes, commandsRes, historyRes] =
+    await Promise.all([
+      listDatastreamsForDevice(supabase, id, deviceId),
+      getDeviceLatestState(supabase, device.id),
+      supabase
+        .from("telemetry")
+        .select("id, message_id, recorded_at, received_at, values")
+        .eq("device_id", device.id)
+        .order("received_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("usage_daily")
+        .select("*")
+        .eq("scope_type", "device")
+        .eq("scope_id", device.id)
+        .eq("usage_date", todayUtc)
+        .maybeSingle(),
+      listDeviceCommands(supabase, device.id, 25),
+      getDeviceTelemetryHistory(supabase, device.id, { range: "24h" }),
+    ]);
 
   const provisioningBundle = provisioningAdapter.buildProvisioningBundle(
     device.id,
@@ -88,6 +93,8 @@ export default async function DeviceDetailPage({ params }: DeviceDetailPageProps
         initialStates={statesRes.success ? statesRes.data : []}
         initialTelemetry={telemetryRes.data ?? []}
         initialUsage={usageRes.data ?? null}
+        initialCommands={commandsRes.success ? commandsRes.data : []}
+        initialHistorySeries={historyRes.success ? historyRes.data.series : []}
         provisioningBundle={provisioningBundle}
       />
     </div>

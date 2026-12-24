@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.ingest-status]
 verify_jwt = false
+
+[functions.ingest-ack]
+verify_jwt = false

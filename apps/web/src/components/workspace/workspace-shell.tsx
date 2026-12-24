@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Activity,
   BookOpen,
   FolderKanban,
   LayoutDashboard,
@@ -35,7 +34,6 @@ const ACTIVE_NAV = [
 ];
 
 const UPCOMING_NAV = [
-  { label: "Dashboards", icon: Activity, phase: "Ph 03" },
   { label: "Console", icon: Terminal, phase: "Ph 05" },
 ];
 
@@ -257,7 +255,7 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2">
-              <Badge variant="brand">Phase 02</Badge>
+              <Badge variant="brand">Phase 04</Badge>
               <span className="hidden font-mono text-xs text-secondary sm:inline">
                 Multi-Tenant IoT Workspace
               </span>
