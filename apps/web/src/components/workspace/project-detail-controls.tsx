@@ -108,18 +108,23 @@ export function ProjectDetailControls({ project }: { project: ProjectRow }) {
         </CardContent>
       </Card>
 
-      {/* Lifecycle: Archive & Confirmed Delete */}
-      <div className="space-y-6 lg:col-span-5">
-        <Card>
-          <CardHeader>
-            <CardTitle>{isArchived ? "Restore project" : "Archive project"}</CardTitle>
-            <CardDescription>
+      {/* Grouped Advanced Lifecycle & Danger Zone */}
+      <details open={isArchived} className="group rounded-lg border border-border bg-surface lg:col-span-5">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-brand">
+          <span>Advanced Lifecycle &amp; Danger Zone</span>
+          <span className="font-mono text-xs text-muted group-open:hidden">Expand</span>
+          <span className="hidden font-mono text-xs text-muted group-open:inline">Collapse</span>
+        </summary>
+        <div className="space-y-5 border-t border-border p-5">
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-medium text-foreground">
+              {isArchived ? "Restore project" : "Archive project"}
+            </h3>
+            <p className="text-xs text-secondary">
               {isArchived
                 ? "Restore this project to active status in your workspace."
                 : "Archived projects are read-only for future device control operations."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
+            </p>
             {archiveFeedback.status !== "idle" && (
               <div
                 role={archiveFeedback.status === "error" ? "alert" : "status"}
@@ -135,6 +140,7 @@ export function ProjectDetailControls({ project }: { project: ProjectRow }) {
             <Button
               type="button"
               variant="secondary"
+              size="sm"
               onClick={handleArchiveToggle}
               disabled={isArchiving}
             >
@@ -150,18 +156,15 @@ export function ProjectDetailControls({ project }: { project: ProjectRow }) {
                 </>
               )}
             </Button>
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card className="border-destructive/40">
-          <CardHeader>
-            <CardTitle className="text-destructive">Delete project</CardTitle>
-            <CardDescription>
-              Permanently deletes this project and its membership records. This action cannot be
-              undone.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+          <div className="space-y-3 border-t border-border pt-4">
+            <div>
+              <h3 className="text-sm font-medium text-destructive">Delete project permanently</h3>
+              <p className="mt-1 text-xs text-secondary">
+                Permanently deletes this project, devices, telemetry, and rules. Cannot be undone.
+              </p>
+            </div>
             <form action={deleteFormAction} className="space-y-3">
               <input type="hidden" name="projectId" value={project.id} />
               <input type="hidden" name="expectedName" value={project.name} />
@@ -197,6 +200,7 @@ export function ProjectDetailControls({ project }: { project: ProjectRow }) {
               <Button
                 type="submit"
                 variant="destructive"
+                size="sm"
                 disabled={!canConfirmDelete || isDeleting}
                 className="w-full"
               >
@@ -204,9 +208,9 @@ export function ProjectDetailControls({ project }: { project: ProjectRow }) {
                 {isDeleting ? "Deleting..." : "Delete project permanently"}
               </Button>
             </form>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

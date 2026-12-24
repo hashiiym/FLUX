@@ -187,6 +187,35 @@ export function DeviceManager({
         </div>
       )}
 
+      {/* Clear 3-Step Device Onboarding Guide */}
+      <div className="grid gap-3 rounded-lg border border-border bg-surface/60 p-4 text-xs sm:grid-cols-3">
+        <div>
+          <p className="font-mono text-[10px] uppercase text-accent-text">Step 01 · Register</p>
+          <p className="mt-0.5 font-medium text-foreground">Issue Unique MQTT Identity</p>
+          <p className="mt-0.5 text-secondary">
+            Register hardware or a Virtual Simulator and copy the one-time broker password.
+          </p>
+        </div>
+        <div>
+          <p className="font-mono text-[10px] uppercase text-accent-text">Step 02 · Authorize</p>
+          <p className="mt-0.5 font-medium text-foreground">Configure EMQX &amp; Verify</p>
+          <p className="mt-0.5 text-secondary">
+            Add the user &amp; 5 topic ACLs in EMQX Console, then verify TLS connectivity live.
+          </p>
+        </div>
+        <div>
+          <p className="font-mono text-[10px] uppercase text-accent-text">Step 03 · Connect</p>
+          <p className="mt-0.5 font-medium text-foreground">Flash FluxClient SDK or Simulate</p>
+          <p className="mt-0.5 text-secondary">
+            Use{" "}
+            <Link href="/docs" className="text-brand underline underline-offset-2">
+              FluxClient 0.1.0
+            </Link>{" "}
+            or launch the Virtual Simulator from Console.
+          </p>
+        </div>
+      </div>
+
       {showForm && (
         <Card className="border-brand/40">
           <CardHeader className="flex-row items-start justify-between gap-4 pb-3">
@@ -406,14 +435,35 @@ export function DeviceManager({
       )}
 
       {devices.length === 0 ? (
-        <Card>
+        <Card className="border-dashed">
           <CardHeader>
             <CardTitle>No devices registered yet</CardTitle>
             <CardDescription>
-              Register an ESP32 or simulated test device to receive unique MQTT TLS credentials
-              and configure typed datastreams.
+              Register an ESP32 node or Virtual Simulator to generate unique MQTTS TLS credentials,
+              configure datastreams, and stream telemetry.
             </CardDescription>
           </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {!projectArchived && !showForm && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setShowForm(true);
+                  setError(null);
+                }}
+                disabled={globalActiveCount >= BETA_MAX_ACTIVE_DEVICES_GLOBAL}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Register first device
+              </Button>
+            )}
+            <Link
+              href="/docs"
+              className="inline-flex h-8 items-center rounded-md border border-border bg-elevated px-3 text-xs font-medium text-foreground hover:border-brand/50"
+            >
+              Read FluxClient SDK Docs
+            </Link>
+          </CardContent>
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

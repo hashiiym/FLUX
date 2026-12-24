@@ -125,8 +125,9 @@ export default async function WorkspaceOverviewPage() {
               Your workspace is clean and ready
             </CardTitle>
             <CardDescription className="max-w-xl">
-              New FLUX accounts start with zero sample projects. Create your first project container
-              now so it is ready when Phase 02 device provisioning lands.
+              New FLUX accounts start with zero sample projects or fabricated telemetry. Create
+              your first project to register ESP32 or Virtual Simulator devices, build dashboards,
+              and set up automation rules.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
@@ -138,7 +139,7 @@ export default async function WorkspaceOverviewPage() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link href="/docs" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Read Phase 01 docs
+              Read Quickstart Docs
             </Link>
           </CardContent>
         </Card>

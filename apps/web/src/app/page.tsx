@@ -4,12 +4,15 @@ import {
   Activity,
   ArrowRight,
   Cpu,
+  Download,
+  ExternalLink,
   FolderKanban,
   LayoutGrid,
   Lock,
   Radio,
   ShieldCheck,
   Terminal,
+  Zap,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { BlueprintCircuit } from "@/components/landing/blueprint-circuit";
@@ -19,28 +22,34 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const MQTT_SAMPLE = `#include <WiFi.h>
-#include <WiFiClientSecure.h>
-#include <PubSubClient.h>
+const FLUX_CLIENT_ZIP_URL =
+  "https://github.com/hashiiym/FluxClient/archive/refs/tags/0.1.0.zip";
+const FLUX_CLIENT_REPO_URL = "https://github.com/hashiiym/FluxClient";
 
-// Standard MQTT over TLS 1.2+ (no proprietary SDK required)
-const char* MQTT_HOST = "your-broker-host.emqxsl.com";
-const int   MQTT_PORT = 8883;
-const char* DEVICE_ID = "esp32-lab-01";
-const char* TELEMETRY_TOPIC = "flux/v1/devices/esp32-lab-01/telemetry";
+const SDK_SAMPLE = `#include <FluxClient.h>
+#include "secrets.h"
 
-WiFiClientSecure tlsClient;
-PubSubClient mqtt(tlsClient);
+FluxClient flux;
 
-void publishTelemetry(float tempC, float humidityPct) {
-  // Validated Root CA trust is required in production firmware
-  String payload = String("{\\"schema_version\\":1,") +
-    "\\"message_id\\":\\"boot01-000128\\"," +
-    "\\"timestamp\\":\\"2026-12-18T10:30:00Z\\"," +
-    "\\"values\\":{\\"temperature\\":" + String(tempC, 1) +
-    ",\\"humidity\\":" + String(humidityPct, 1) + "}}";
+void setup() {
+  Serial.begin(115200);
+  FluxConfig cfg;
+  cfg.wifiSsid = WIFI_SSID;
+  cfg.wifiPassword = WIFI_PASSWORD;
+  cfg.brokerHost = FLUX_MQTT_HOST;
+  cfg.rootCaPem = FLUX_ROOT_CA_PEM;
+  cfg.deviceId = FLUX_DEVICE_ID;
+  cfg.mqttUsername = FLUX_MQTT_USERNAME;
+  cfg.mqttPassword = FLUX_MQTT_PASSWORD;
+  cfg.publishIntervalSeconds = 60; // Enforced >= 10s free-tier floor
+  flux.begin(cfg);
+}
 
-  mqtt.publish(TELEMETRY_TOPIC, payload.c_str(), false);
+void loop() {
+  flux.loop();
+  if (flux.isConnected() && flux.shouldPublishNow()) {
+    flux.publishSingle("rssi_dbm", (long)WiFi.RSSI());
+  }
 }`;
 
 const CAPABILITIES = [
@@ -58,39 +67,39 @@ const CAPABILITIES = [
     status: "Available · Phase 01",
     available: true,
     description:
-      "Atomic project ownership and strict RLS policies isolate every user's projects by default at the database layer.",
+      "Atomic project ownership and strict RLS policies isolate every user's projects, telemetry, alerts, and schedules at the database layer.",
   },
   {
     icon: Cpu,
     title: "Device provisioning & datastreams",
-    status: "Planned · Phase 02",
-    available: false,
+    status: "Available · Phase 02",
+    available: true,
     description:
-      "Unique revocable MQTT credentials, username-bound broker ACLs, and typed integer, float, boolean, and string channels.",
+      "Unique revocable MQTTS credentials, username-bound broker ACLs, and typed integer, float, boolean, and string channels.",
   },
   {
     icon: Activity,
-    title: "Live telemetry & bounded charts",
-    status: "Planned · Phase 03",
-    available: false,
+    title: "Live telemetry & bounded history",
+    status: "Available · Phases 02–04",
+    available: true,
     description:
-      "Idempotent HTTPS ingestion, monotonic latest state, stale/offline detection, and 1h/24h/7d history views.",
+      "Idempotent HTTPS ingestion, monotonic latest state, stale/offline heartbeats, 1h/24h/7d explorer, and safe CSV export.",
   },
   {
     icon: Radio,
     title: "Authorized commands & ACKs",
-    status: "Planned · Phase 03",
-    available: false,
+    status: "Available · Phase 03",
+    available: true,
     description:
-      "Server-authorized actuator publishing with command expiry, requested vs reported state tracking, and ACK verification.",
+      "Server-authorized actuator publishing with 30s TTL expiry, requested vs reported state tracking, and ACK verification.",
   },
   {
-    icon: LayoutGrid,
-    title: "Dashboard Studio & simulator",
-    status: "Planned · Phase 04–05",
-    available: false,
+    icon: Zap,
+    title: "Studio, Console, Simulator & Rules",
+    status: "Available · Phases 04–06",
+    available: true,
     description:
-      "Configurable responsive widget grids, CSV export, event inspection console, and virtual hardware simulator.",
+      "Responsive 9-widget Dashboard Studio, live Event Console, Virtual Simulator, threshold alerts, and safety-guarded schedules.",
   },
 ];
 
@@ -101,23 +110,23 @@ const STEPS = [
     status: "Available now",
     available: true,
     description:
-      "Sign in to your isolated workspace and organize hardware experiments into dedicated, RLS-protected projects.",
+      "Sign in to your isolated workspace and organize hardware nodes into dedicated, RLS-protected projects.",
   },
   {
     step: "02",
-    title: "Connect hardware",
-    status: "Planned · Phase 02",
-    available: false,
+    title: "Connect hardware or simulator",
+    status: "Available now",
+    available: true,
     description:
-      "Provision an ESP32 with unique TLS MQTT credentials and map typed datastreams on the flux/v1 topic namespace.",
+      "Provision an ESP32 (via FluxClient 0.1.0) or Virtual Simulator with unique MQTTS TLS credentials on flux/v1.",
   },
   {
     step: "03",
-    title: "Build a dashboard",
-    status: "Planned · Phase 04",
-    available: false,
+    title: "Monitor, automate & control",
+    status: "Available now",
+    available: true,
     description:
-      "Bind telemetry cards, time-series charts, and acknowledged actuator switches without writing a custom backend.",
+      "Build responsive widget dashboards, dispatch acknowledged actuator commands, and enable threshold alerts.",
   },
 ];
 
@@ -135,7 +144,7 @@ export default function LandingPage() {
                 <div className="mb-4 inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
                   <span className="font-mono text-[11px] uppercase tracking-wider text-secondary">
-                    FLUX Core v0.1 · Public IoT Infrastructure
+                    FLUX Core v0.1 · Multi-Tenant IoT Workspace
                   </span>
                 </div>
 
@@ -184,10 +193,10 @@ export default function LandingPage() {
                   </div>
                   <div>
                     <dt className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                      Phase
+                      SDK Release
                     </dt>
                     <dd className="mt-1 font-mono text-sm font-medium text-accent-text">
-                      01 Foundation
+                      FluxClient 0.1.0
                     </dd>
                   </div>
                 </dl>
@@ -210,9 +219,9 @@ export default function LandingPage() {
               <span className="font-mono text-xs uppercase tracking-wider text-secondary">
                 Primary Target:
               </span>
-              <Badge variant="brand">ESP32 (Phase 02)</Badge>
+              <Badge variant="brand">ESP32 · S3 · C3</Badge>
               <Badge variant="success">MQTT over TLS 1.2+</Badge>
-              <Badge variant="default">Standard PubSubClient</Badge>
+              <Badge variant="default">FluxClient 0.1.0 SDK</Badge>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs uppercase tracking-wider text-muted">
@@ -239,8 +248,8 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="max-w-md text-sm text-secondary">
-                Built incrementally in verified phases. Phase 01 establishes secure accounts,
-                multi-tenant projects, and validated broker transport.
+                Verified end-to-end across telemetry ingestion, remote command ACKs, Studio
+                dashboards, Developer Console, and zero-cost automation rules.
               </p>
             </div>
 
@@ -254,9 +263,7 @@ export default function LandingPage() {
                         <div className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-elevated text-foreground">
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
-                        <Badge variant={cap.available ? "success" : "default"}>
-                          {cap.status}
-                        </Badge>
+                        <Badge variant="success">{cap.status}</Badge>
                       </div>
                       <CardTitle>{cap.title}</CardTitle>
                     </CardHeader>
@@ -272,7 +279,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Concept Workspace Preview */}
+        {/* Illustrative Workspace Preview */}
         <section className="border-b border-border bg-surface/40 py-14 sm:py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -284,7 +291,7 @@ export default function LandingPage() {
                   Built for calm engineering focus.
                 </h2>
               </div>
-              <Badge variant="warning">Concept Workspace Preview · No Fake Telemetry</Badge>
+              <Badge variant="warning">Illustrative Preview · Zero Fake Telemetry</Badge>
             </div>
 
             <div className="overflow-hidden rounded-lg border border-border bg-background">
@@ -303,24 +310,24 @@ export default function LandingPage() {
               <div className="grid md:grid-cols-12">
                 <div className="border-b border-border bg-surface p-4 md:col-span-3 md:border-b-0 md:border-r">
                   <p className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                    Workspace
+                    Project Tabs
                   </p>
                   <ul className="mt-3 space-y-1.5 text-sm">
                     <li className="flex items-center gap-2 rounded-md bg-elevated px-2.5 py-1.5 font-medium text-foreground">
                       <FolderKanban className="h-4 w-4 text-brand" aria-hidden="true" />
-                      Projects
+                      Overview
                     </li>
-                    <li className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-muted">
-                      <span>Devices</span>
-                      <span className="font-mono text-[10px]">Ph 02</span>
+                    <li className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-secondary">
+                      <span>Devices &amp; Channels</span>
+                      <Cpu className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                     </li>
-                    <li className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-muted">
+                    <li className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-secondary">
                       <span>Dashboards</span>
-                      <span className="font-mono text-[10px]">Ph 03</span>
+                      <LayoutGrid className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                     </li>
-                    <li className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-muted">
-                      <span>Console</span>
-                      <span className="font-mono text-[10px]">Ph 05</span>
+                    <li className="flex items-center justify-between rounded-md px-2.5 py-1.5 text-secondary">
+                      <span>Console &amp; Automations</span>
+                      <Terminal className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                     </li>
                   </ul>
                 </div>
@@ -333,7 +340,7 @@ export default function LandingPage() {
                         <Badge variant="success">Active</Badge>
                       </div>
                       <p className="mt-1 text-sm text-secondary">
-                        Owner-managed workspace container ready for Phase 02 device registration.
+                        Empty new workspaces start clean with zero pre-populated telemetry.
                       </p>
                     </div>
                     <span className="rounded-md border border-border bg-elevated px-2.5 py-1 font-mono text-xs text-secondary">
@@ -343,15 +350,15 @@ export default function LandingPage() {
 
                   <div className="mt-5 grid gap-3 sm:grid-cols-3">
                     <div className="rounded-md border border-border bg-surface p-3.5">
-                      <p className="font-mono text-[11px] uppercase text-muted">Devices</p>
-                      <p className="mt-1 font-mono text-sm text-secondary">
-                        Awaiting Phase 02
+                      <p className="font-mono text-[11px] uppercase text-muted">Ingestion</p>
+                      <p className="mt-1 font-mono text-sm text-foreground">
+                        MQTTS TLS :8883
                       </p>
                     </div>
                     <div className="rounded-md border border-border bg-surface p-3.5">
-                      <p className="font-mono text-[11px] uppercase text-muted">Telemetry</p>
-                      <p className="mt-1 font-mono text-sm text-secondary">
-                        Awaiting Phase 02–03
+                      <p className="font-mono text-[11px] uppercase text-muted">Rules &amp; Alerts</p>
+                      <p className="mt-1 font-mono text-sm text-foreground">
+                        SQL Triggers + Realtime
                       </p>
                     </div>
                     <div className="rounded-md border border-border bg-surface p-3.5">
@@ -365,38 +372,79 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Developer Section */}
+        {/* Developer Section + FluxClient 0.1.0 Download & Install */}
         <section id="developers" className="border-b border-border py-14 sm:py-16">
           <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-5">
+            <div className="space-y-4 lg:col-span-5">
               <div className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-accent-text">
                 <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-                Developer Protocol v1
+                FLUX Arduino SDK &amp; Protocol v1
               </div>
-              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                Standard MQTT. Zero vendor lock-in.
+              <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
+                Connect an ESP32 in minutes with FluxClient 0.1.0.
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-secondary">
-                Connect any TLS-capable embedded client using standard MQTT v3.1.1 or v5.0 over
-                port 8883. No proprietary binary protocol or mandatory client SDK is required.
+              <p className="text-sm leading-relaxed text-secondary">
+                Use the open-source MIT-licensed <code className="font-mono text-foreground">FluxClient</code>{" "}
+                library or connect directly with any standard MQTT TLS v3.1.1 / v5.0 client on port
+                8883.
               </p>
-              <ul className="mt-5 space-y-2 font-mono text-xs text-secondary">
-                <li>• Namespace: flux/v1/devices/&#123;device_id&#125;/telemetry</li>
-                <li>• Identity: Username-bound deny-by-default broker ACLs</li>
-                <li>• Payload: Versioned JSON with idempotent message_id</li>
-                <li>• Status: Protocol specification active; ingestion ships in Phase 02</li>
-              </ul>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={FLUX_CLIENT_ZIP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "primary", size: "md" })}
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Download FluxClient 0.1.0 (.zip)
+                </a>
+                <a
+                  href={FLUX_CLIENT_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "secondary", size: "md" })}
+                >
+                  GitHub Repo
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+
+              <div className="rounded-md border border-border bg-surface p-3.5 text-xs text-secondary space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-foreground">
+                    Arduino IDE Quick Install
+                  </span>
+                  <Badge variant="warning">Library Manager: Pending Indexing</Badge>
+                </div>
+                <ol className="list-decimal space-y-1 pl-4">
+                  <li>
+                    Download <code className="font-mono text-foreground">FluxClient-0.1.0.zip</code> above.
+                  </li>
+                  <li>
+                    In Arduino IDE: <strong>Sketch &rarr; Include Library &rarr; Add .ZIP Library...</strong>
+                  </li>
+                  <li>
+                    Install <code className="font-mono text-foreground">PubSubClient</code> and{" "}
+                    <code className="font-mono text-foreground">ArduinoJson</code> in Library Manager.
+                  </li>
+                </ol>
+                <p className="text-[11px] text-muted">
+                  Submitted artifacts are ready; official Arduino Library Manager search indexing
+                  is pending registry review.
+                </p>
+              </div>
             </div>
 
             <div className="overflow-hidden rounded-lg border border-border bg-surface lg:col-span-7">
               <div className="flex items-center justify-between border-b border-border bg-elevated px-4 py-2.5">
                 <span className="font-mono text-xs text-secondary">
-                  esp32-mqtt-tls-sample.ino (Standard PubSubClient)
+                  FluxSyntheticQuickstart.ino (FluxClient 0.1.0)
                 </span>
-                <CopyButton value={MQTT_SAMPLE} />
+                <CopyButton value={SDK_SAMPLE} />
               </div>
               <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-foreground">
-                <code>{MQTT_SAMPLE}</code>
+                <code>{SDK_SAMPLE}</code>
               </pre>
             </div>
           </div>
@@ -422,9 +470,7 @@ export default function LandingPage() {
                       <span className="font-mono text-xs font-semibold text-accent-text">
                         STEP {item.step}
                       </span>
-                      <Badge variant={item.available ? "success" : "default"}>
-                        {item.status}
-                      </Badge>
+                      <Badge variant="success">{item.status}</Badge>
                     </div>
                     <CardTitle>{item.title}</CardTitle>
                   </CardHeader>
@@ -446,8 +492,8 @@ export default function LandingPage() {
               Build something connected.
             </h2>
             <p className="mt-3 text-sm text-secondary sm:text-base">
-              Start your Phase 01 workspace now with isolated projects, strict database security,
-              and transparent documentation.
+              Start in an isolated workspace with real MQTTS telemetry, Dashboard Studio,
+              acknowledged actuator commands, and zero-cost automation rules.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Link href="/signup" className={buttonVariants({ variant: "primary", size: "lg" })}>
@@ -467,7 +513,7 @@ export default function LandingPage() {
           <div className="flex flex-col gap-1.5">
             <BrandLogo variant="horizontal" size="sm" />
             <p className="text-xs text-muted">
-              Where hardware meets software. · IoT infrastructure for everyone.
+              Where hardware meets software. &middot; IoT infrastructure for everyone.
             </p>
           </div>
 
@@ -478,6 +524,14 @@ export default function LandingPage() {
             <Link href="/#developers" className="hover:text-foreground">
               Developers
             </Link>
+            <a
+              href={FLUX_CLIENT_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground"
+            >
+              FluxClient SDK
+            </a>
             <Link href="/docs" className="hover:text-foreground">
               Docs
             </Link>
