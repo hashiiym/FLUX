@@ -15,8 +15,8 @@ The repository uses a lightweight monorepo structure ready for incremental phase
 | `apps/web/public/brand/` | Supplied FLUX SVG/PNG logos, favicons, and `brand-tokens.css` | 01 |
 | `supabase/migrations/` | Versioned PostgreSQL schema & RLS migrations | 01+ |
 | `supabase/tests/` | SQL-level RLS isolation & role escalation verification scripts | 01+ |
-| `supabase/functions/` | Edge Functions (`poc-emqx-webhook`, `ingest-telemetry`, `ingest-status`) | 01–02+ |
-| `firmware/esp32/` | Documented ESP32 MQTTS reference firmware (`synthetic` & `dht`) | 02+ |
+| `supabase/functions/` | Edge Functions (`poc-emqx-webhook`, `ingest-telemetry`, `ingest-status`, `ingest-ack`) | 01–03+ |
+| `firmware/esp32/` | Documented ESP32 MQTTS firmware (`flux_esp32_synthetic`, `flux_esp32_dht_led`, `dht`) | 02–03+ |
 | `tools/device-simulator/` | Reserved for virtual device simulator | 05 |
 | `tools/mqtt-poc/` | Isolated Phase 01 EMQX Serverless TLS/ACL/webhook/revocation POC scripts | 01 |
 | `tools/supabase-verify/` | Non-destructive live two-user RLS, ingestion & Realtime verification scripts | 01–02+ |

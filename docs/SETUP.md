@@ -180,7 +180,43 @@ See `firmware/esp32/README.md` for library prerequisites, TLS Root CA setup, NTP
 
 ---
 
-## 7. Web Verification Commands
+## 7. Phase 03 ACK Edge Function & EMQX Rule
+
+### A. Deploy `ingest-ack`
+```bash
+npx supabase functions deploy ingest-ack --no-verify-jwt
+```
+
+### B. Configure EMQX ACK Forwarding Rule (4th Serverless Rule Slot)
+EMQX Cloud Serverless Free supports up to 4 rules (3 slots used by `poc-emqx-webhook`, `ingest-telemetry`, and `ingest-status`). Reuse your verified HTTP Server Connector (`https://moqgxqtnbjxplapkuwxl.supabase.co/functions/v1` with `Authorization: Bearer <FLUX_EMQX_WEBHOOK_SECRET>`) to add the 4th rule:
+- **Rule ID / Name:** `flux_v1_ingest_ack`
+- **Rule SQL:**
+  ```sql
+  SELECT
+    clientid,
+    username,
+    topic,
+    payload
+  FROM
+    "flux/v1/devices/+/ack"
+  ```
+- **Action URL Path / Endpoint:** `/ingest-ack` (full URL: `https://moqgxqtnbjxplapkuwxl.supabase.co/functions/v1/ingest-ack`)
+- **Request Body Template:**
+  ```json
+  {
+    "clientid": "${clientid}",
+    "username": "${username}",
+    "topic": "${topic}",
+    "payload": ${payload}
+  }
+  ```
+
+### C. Web Server Command Publishing Env Vars
+Ensure `EMQX_REST_API_URL`, `EMQX_REST_API_KEY`, and `EMQX_REST_API_SECRET` are configured in `apps/web/.env.local` and Vercel server environment variables (never `NEXT_PUBLIC_*`).
+
+---
+
+## 8. Web Verification Commands
 
 From `apps/web/`:
 ```bash
