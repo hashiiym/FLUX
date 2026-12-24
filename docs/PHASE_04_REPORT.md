@@ -47,6 +47,7 @@
 | Remote Phase 04 SQL RLS, Binding & 20-Widget Cap Test | `supabase db query --remote --file supabase/tests/rls_verification_phase04.sql --yes` | **PASS** | Executed cleanly inside `BEGIN ... ROLLBACK` on `moqgxqtnbjxplapkuwxl` |
 | Live Two-User Cross-Project Widget Binding, Layout Persistence & Isolation | `node --env-file=tools/.env tools/supabase-verify/verify-phase04.mjs` | **PASS** | Cross-project device binding denied (`403`), atomic 4-widget save persisted across reads, User B saw `0` widgets, clean teardown |
 | Phase 03, 02 & 01 Regressions | `verify-phase03.mjs`, `verify-phase02.mjs`, `verify-mqtt-poc.mjs`, `verify-rls.mjs` | **PASS** | All Phase 01–03 live suites passed cleanly |
+| Live Dashboard Studio UI + Physical ESP32 Confirmation | Browser Studio View (`/app/projects/.../dashboards/bc486723-...`) | **PASS** | Verified saved 4-widget Studio layout rendering live physical hardware data (`Line Chart` `Min 54 / Avg 59.06 / Max 62`, `Actuator Switch` `Reported: false` `ACKNOWLEDGED`, `Value Card` `58 %`, `Radial Gauge` `58 %`, `Realtime Active`) |
 
 ### 2.3 Pending Production Deployment
 | Item | Status | Notes |
