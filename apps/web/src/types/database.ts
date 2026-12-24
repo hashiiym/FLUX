@@ -34,6 +34,9 @@ export type WidgetType =
   | "terminal";
 export type EventType = "telemetry" | "status" | "command" | "ack" | "log" | "system";
 export type EventSeverity = "info" | "warn" | "error";
+export type AutomationRuleType = "telemetry_threshold" | "device_offline";
+export type AutomationOperator = "gt" | "gte" | "lt" | "lte" | "eq";
+export type AlertSeverity = "info" | "warn" | "critical";
 
 export interface Database {
   public: {
@@ -512,6 +515,162 @@ export interface Database {
         };
         Relationships: [];
       };
+      automation_rules: {
+        Row: {
+          id: string;
+          project_id: string;
+          device_id: string;
+          name: string;
+          rule_type: AutomationRuleType;
+          channel_key: string | null;
+          operator: AutomationOperator | null;
+          threshold_value: number | null;
+          severity: AlertSeverity;
+          cooldown_seconds: number;
+          is_enabled: boolean;
+          last_triggered_at: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          device_id: string;
+          name: string;
+          rule_type: AutomationRuleType;
+          channel_key?: string | null;
+          operator?: AutomationOperator | null;
+          threshold_value?: number | null;
+          severity?: AlertSeverity;
+          cooldown_seconds?: number;
+          is_enabled?: boolean;
+          last_triggered_at?: string | null;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          device_id?: string;
+          name?: string;
+          rule_type?: AutomationRuleType;
+          channel_key?: string | null;
+          operator?: AutomationOperator | null;
+          threshold_value?: number | null;
+          severity?: AlertSeverity;
+          cooldown_seconds?: number;
+          is_enabled?: boolean;
+          last_triggered_at?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      alert_events: {
+        Row: {
+          id: number;
+          project_id: string;
+          rule_id: string | null;
+          device_id: string | null;
+          severity: AlertSeverity;
+          title: string;
+          message: string;
+          metric_value: number | null;
+          acknowledged_at: string | null;
+          acknowledged_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: never;
+          project_id: string;
+          rule_id?: string | null;
+          device_id?: string | null;
+          severity: AlertSeverity;
+          title: string;
+          message: string;
+          metric_value?: number | null;
+          acknowledged_at?: string | null;
+          acknowledged_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: never;
+          project_id?: string;
+          rule_id?: string | null;
+          device_id?: string | null;
+          severity?: AlertSeverity;
+          title?: string;
+          message?: string;
+          metric_value?: number | null;
+          acknowledged_at?: string | null;
+          acknowledged_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      device_schedules: {
+        Row: {
+          id: string;
+          project_id: string;
+          device_id: string;
+          datastream_id: string;
+          name: string;
+          channel_key: string;
+          target_value: Json;
+          interval_minutes: number;
+          is_enabled: boolean;
+          safety_acknowledged: boolean;
+          next_run_at: string;
+          last_run_at: string | null;
+          last_command_id: string | null;
+          last_run_status: string | null;
+          created_by: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          device_id: string;
+          datastream_id: string;
+          name: string;
+          channel_key: string;
+          target_value: Json;
+          interval_minutes?: number;
+          is_enabled?: boolean;
+          safety_acknowledged?: boolean;
+          next_run_at?: string;
+          last_run_at?: string | null;
+          last_command_id?: string | null;
+          last_run_status?: string | null;
+          created_by: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          device_id?: string;
+          datastream_id?: string;
+          name?: string;
+          channel_key?: string;
+          target_value?: Json;
+          interval_minutes?: number;
+          is_enabled?: boolean;
+          safety_acknowledged?: boolean;
+          next_run_at?: string;
+          last_run_at?: string | null;
+          last_command_id?: string | null;
+          last_run_status?: string | null;
+          created_by?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -560,6 +719,12 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["widgets"]["Row"][];
       };
+      acknowledge_alert_event: {
+        Args: {
+          p_alert_id: number;
+        };
+        Returns: Json;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -578,3 +743,6 @@ export type DashboardRow = Database["public"]["Tables"]["dashboards"]["Row"];
 export type CommandRow = Database["public"]["Tables"]["commands"]["Row"];
 export type WidgetRow = Database["public"]["Tables"]["widgets"]["Row"];
 export type EventRow = Database["public"]["Tables"]["events"]["Row"];
+export type AutomationRuleRow = Database["public"]["Tables"]["automation_rules"]["Row"];
+export type AlertEventRow = Database["public"]["Tables"]["alert_events"]["Row"];
+export type DeviceScheduleRow = Database["public"]["Tables"]["device_schedules"]["Row"];

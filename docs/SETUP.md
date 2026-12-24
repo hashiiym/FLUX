@@ -241,3 +241,9 @@ node tools/supabase-verify/verify-phase05.mjs
 # Run Virtual Device Simulator CLI (>= 10s interval floor, real MQTTS TLS 8883)
 node tools/device-simulator/flux-simulator.mjs --device-id <UUID> --username <FLUX_DEV> --password <PW> --interval 15
 ```
+
+### Phase 06 Automation & Intelligence Verification
+```bash
+# Run Phase 06 live two-user RLS, threshold alert cooldown & Realtime isolation test
+node tools/supabase-verify/verify-phase06.mjs
+```

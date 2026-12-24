@@ -19,7 +19,7 @@ export default function DocsPage() {
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
         <div className="border-b border-border pb-6">
-          <Badge variant="brand">Phase 05 Developer Docs</Badge>
+          <Badge variant="brand">Phase 06 Developer Docs</Badge>
           <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
             FLUX Core Setup &amp; Architecture
           </h1>
@@ -45,18 +45,20 @@ export default function DocsPage() {
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-secondary">
               <p>
-                <strong className="text-foreground">Implemented (Phases 01–05):</strong> Multi-tenant
+                <strong className="text-foreground">Implemented (Phases 01–06):</strong> Multi-tenant
                 projects &amp; RLS, EMQX MQTTS device provisioning, typed datastreams (up to
                 16/device), canonical telemetry/status/ACK ingestion, Dashboard Studio, Telemetry
                 Explorer + CSV export, Developer Event Console,{" "}
                 <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
                   FluxClient
                 </code>{" "}
-                Arduino SDK, and Virtual Device Simulator.
+                Arduino SDK, Virtual Device Simulator, plus Phase 06 Automation Rules, Alerts,
+                Safety-Guarded Schedules, and Deterministic Quota Insights.
               </p>
               <p>
-                <strong className="text-foreground">Deferred (Phase 06+):</strong> Secure OTA
-                firmware delivery, browser WebSerial USB flashing, and public scale billing.
+                <strong className="text-foreground">Deferred (Phase 07):</strong> Public self-serve
+                signup rollout, secure OTA firmware delivery, browser WebSerial USB flashing, and
+                public scale billing.
               </p>
             </CardContent>
           </Card>
@@ -243,6 +245,31 @@ void loop() {
   --username <FLUX_DEV_USERNAME> \\
   --interval 15`}
               </pre>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2 text-accent-text">
+                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                <span className="font-mono text-xs uppercase tracking-wider">
+                  07 / Automation, Schedules &amp; Local Safety
+                </span>
+              </div>
+              <CardTitle>Zero-cost rules, alerts &amp; deterministic quota insights</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm text-secondary">
+              <p>
+                Telemetry threshold and offline connectivity rules evaluate directly inside
+                PostgreSQL triggers (minimum 60s cooldown, 0 extra broker rules or paid AI APIs) and
+                deliver real-time alerts into{" "}
+                <code className="font-mono text-xs">/app/projects/[id]/automations</code>.
+              </p>
+              <p>
+                <strong className="text-foreground">Safety Policy:</strong> Cloud rules and
+                schedules (&ge; 5m interval) are non-safety-critical conveniences; embedded ESP32
+                firmware must retain local failsafes offline.
+              </p>
             </CardContent>
           </Card>
         </div>
