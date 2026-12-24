@@ -5,7 +5,8 @@
 **Version:** `0.1.0`  
 **Standalone Directory:** [`release/FluxClient/`](../release/FluxClient/)  
 **Versioned ZIP Release:** [`release/FluxClient-0.1.0.zip`](../release/FluxClient-0.1.0.zip)  
-**Submission Status:** **READY FOR REVIEW — Not Published or Submitted (Awaiting Owner Approval)**
+**Standalone Repository:** `https://github.com/hashiiym/FluxClient` (`main` @ `a07c48c`, tag `0.1.0`)  
+**Submission Status:** **Standalone Repo & Tag Pushed (`0.1.0`); `arduino-lint` Passed Post-Push — Ready for GitHub Release Asset Attachment & Registry PR Submission**
 
 ---
 
@@ -16,10 +17,10 @@
 | **Library Name Availability (`FluxClient`)** | **AVAILABLE** | Verified against official Arduino Library Manager index (`arduino-cli lib search --names "FluxClient"` returned no exact match; `repositories.txt` had 5 `flux` substrings, none named `FluxClient`). |
 | **Standalone Structure** | **PASS** | `release/FluxClient/` contains root `library.properties`, `LICENSE` (MIT), `README.md`, `keywords.txt`, `.gitignore`, `src/FluxClient.h`, `src/FluxClient.cpp`, `examples/FluxSyntheticQuickstart/`, and `examples/FluxDhtLedNode/`. |
 | **Dependencies in `library.properties`** | **VERIFIED** | `depends=PubSubClient,ArduinoJson` matches exact Library Manager index names (`PubSubClient`, `ArduinoJson`). `DHT sensor library` + `Adafruit Unified Sensor` are kept optional in `README.md` for `FluxDhtLedNode` only so telemetry-only users are not forced to pull sensor drivers. |
-| **Official Arduino Lint (`1.3.0`)** | **PASS** | `arduino-lint --compliance strict --library-manager submit release/FluxClient` reported **0 ERRORS, 0 WARNINGS** across library root and both examples. |
+| **Official Arduino Lint (`1.3.0`)** | **PASS** | `arduino-lint --compliance strict --library-manager submit release/FluxClient` reported **0 ERRORS, 0 WARNINGS** post-push against live `https://github.com/hashiiym/FluxClient`. |
 | **ESP32 Example Compilation (`esp32:esp32:esp32`)** | **PASS** | Isolated temp compile of `FluxSyntheticQuickstart` (`1051152` bytes / 80% flash) and `FluxDhtLedNode` (`1055776` bytes / 80% flash) exited `0` using standalone `release/FluxClient`. |
 | **Credential & Host Sanitization** | **PASS** | Zero `secrets.h`, `.env*`, PEM certificates, passwords, or private EMQX broker hostnames included. Public defaults require user-provided `brokerHost` (`your-broker-host.example.com` placeholder rejected at runtime if unchanged). |
-| **Versioned ZIP Release** | **CREATED** | `release/FluxClient-0.1.0.zip` packaged with clean `FluxClient/` root folder (`11` tracked files, verified entry list). |
+| **Versioned ZIP Release** | **CREATED** | `release/FluxClient-0.1.0.zip` (`10,671` bytes, SHA-256 `BC535E305F03772B04242E61F4D25C7C11AFB620414B3F88E04EA03CECDED1B7`) packaged cleanly without `.git`. |
 
 ---
 
@@ -28,27 +29,14 @@
 Do **not** execute Steps 1–4 until you approve publishing a public standalone GitHub repository and release.
 
 ### Step 1 — Create Public Standalone GitHub Repository
-- [ ] Create a **public** GitHub repository dedicated exclusively to the library (e.g. `https://github.com/hashiiym/FluxClient`).
-  > Why standalone? Arduino Library Manager clones the root of the URL added to `arduino/library-registry/repositories.txt` and requires `library.properties`, `src/`, `examples/`, and `LICENSE` at the repository root (monorepo subdirectories are rejected by the Registry indexer).
-- [ ] Confirm license choice (`MIT` is pre-populated in `release/FluxClient/LICENSE`) and maintainer attribution (`Muhammed Hashim CH` in `library.properties`, or `Name <public-maintainer-email>` if desired).
-- [ ] If using `https://github.com/hashiiym/FluxClient` as the library homepage instead of `https://github.com/hashiiym/FLUX`, update `url=https://github.com/hashiiym/FluxClient` in `release/FluxClient/library.properties` **after** creating that public repo (and re-run `arduino-lint --compliance strict --library-manager submit` to confirm live URL check `LP042` passes).
+- [x] Created public standalone repo `https://github.com/hashiiym/FluxClient` and updated `url=https://github.com/hashiiym/FluxClient` in `library.properties`.
 
 ### Step 2 — Push Standalone Contents & Tag Release `0.1.0`
-- [ ] Initialize a clean Git repository from `release/FluxClient/` (do **not** copy FLUX web/Supabase code or any `secrets.h`).
-- [ ] Verify with `git ls-files` that no `secrets.h`, `.env`, `.pem`, or `.key` files exist.
-- [ ] Commit to `main` and create an annotated SemVer tag matching `library.properties` (`version=0.1.0`):
-  ```bash
-  git tag -a 0.1.0 -m "FluxClient 0.1.0"
-  git push origin main --tags
-  ```
-- [ ] Create a GitHub Release for tag `0.1.0` (or `v0.1.0` / `0.1.0` — note Arduino recommends tag matching `version` in `library.properties`, i.e., `0.1.0` or `v0.1.0`) and optionally attach `release/FluxClient-0.1.0.zip` as a convenience asset.
+- [x] Pushed `main` (`a07c48c`) and annotated tag `0.1.0` (`11` sanitized files, zero secrets) to `https://github.com/hashiiym/FluxClient.git`.
+- [ ] Optional UI step on GitHub: open `https://github.com/hashiiym/FluxClient/releases/new?tag=0.1.0`, publish Release `0.1.0`, and attach `release/FluxClient-0.1.0.zip` as a downloadable asset.
 
 ### Step 3 — Verify `arduino-lint` After Public Push
-- [ ] Re-run official compliance check against the final tagged repository directory:
-  ```bash
-  arduino-lint --compliance strict --library-manager submit /path/to/FluxClient
-  ```
-- [ ] Confirm `0 errors, 0 warnings` (including `LP042` URL check against the live standalone GitHub URL).
+- [x] Re-ran `arduino-lint --compliance strict --library-manager submit` post-push: **0 errors, 0 warnings** (including live URL check).
 
 ### Step 4 — Open Pull Request to `arduino/library-registry`
 - [ ] Fork `https://github.com/arduino/library-registry`.
