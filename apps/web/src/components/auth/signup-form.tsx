@@ -21,8 +21,8 @@ export function SignupForm({ configured, inviteCodeRequired }: SignupFormProps) 
       <div className="rounded-md border border-border bg-elevated px-3 py-2 text-xs text-secondary">
         <span className="font-mono uppercase text-accent-text">Invite-only beta:</span>{" "}
         {inviteCodeRequired
-          ? "Enter your Phase 01 invite code alongside your email."
-          : "Public self-registration is restricted at the auth provider during Phase 01. Use an invited account or approved registration."}
+          ? "Enter your invite code alongside your email."
+          : "Public self-registration is restricted during beta. Use an invited account or approved registration."}
       </div>
 
       {state.status === "error" && (

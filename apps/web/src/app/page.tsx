@@ -56,7 +56,7 @@ const CAPABILITIES = [
   {
     icon: ShieldCheck,
     title: "Multi-tenant workspaces & auth",
-    status: "Available · Phase 01",
+    status: "Security",
     available: true,
     description:
       "Invite-only onboarding, email verification, password recovery, and isolated user workspaces powered by Supabase SSR.",
@@ -64,31 +64,31 @@ const CAPABILITIES = [
   {
     icon: Lock,
     title: "PostgreSQL row-level isolation",
-    status: "Available · Phase 01",
+    status: "RLS Active",
     available: true,
     description:
       "Atomic project ownership and strict RLS policies isolate every user's projects, telemetry, alerts, and schedules at the database layer.",
   },
   {
     icon: Cpu,
-    title: "Device provisioning & datastreams",
-    status: "Available · Phase 02",
+    title: "Guided setup & USB flashing",
+    status: "Onboarding",
     available: true,
     description:
-      "Unique revocable MQTTS credentials, username-bound broker ACLs, and typed integer, float, boolean, and string channels.",
+      "Flash verified ESP32-WROOM firmware directly over USB Serial in Chrome/Edge or set up FluxClient 0.1.0 in Arduino IDE.",
   },
   {
     icon: Activity,
-    title: "Live telemetry & bounded history",
-    status: "Available · Phases 02–04",
+    title: "Live readings & sensor history",
+    status: "Telemetry",
     available: true,
     description:
-      "Idempotent HTTPS ingestion, monotonic latest state, stale/offline heartbeats, 1h/24h/7d explorer, and safe CSV export.",
+      "Idempotent ingestion, monotonic latest state, stale/offline heartbeats, 1h/24h/7d explorer, and CSV export.",
   },
   {
     icon: Radio,
-    title: "Authorized commands & ACKs",
-    status: "Available · Phase 03",
+    title: "Authorized device controls",
+    status: "Command ACK",
     available: true,
     description:
       "Server-authorized actuator publishing with 30s TTL expiry, requested vs reported state tracking, and ACK verification.",
@@ -96,7 +96,7 @@ const CAPABILITIES = [
   {
     icon: Zap,
     title: "Studio, Console, Simulator & Rules",
-    status: "Available · Phases 04–06",
+    status: "Available",
     available: true,
     description:
       "Responsive 9-widget Dashboard Studio, live Event Console, Virtual Simulator, threshold alerts, and safety-guarded schedules.",
@@ -144,7 +144,7 @@ export default function LandingPage() {
                 <div className="mb-4 inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
                   <span className="font-mono text-[11px] uppercase tracking-wider text-secondary">
-                    FLUX Core v0.1 · Multi-Tenant IoT Workspace
+                    FLUX · Open Multi-Tenant IoT Platform
                   </span>
                 </div>
 

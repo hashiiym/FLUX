@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  Compass,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -28,6 +29,7 @@ interface WorkspaceShellProps {
 
 const ACTIVE_NAV = [
   { href: "/app", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/app/onboarding", label: "Setup Wizard", icon: Compass, exact: false },
   { href: "/app/projects", label: "Projects", icon: FolderKanban, exact: false },
   { href: "/app/settings", label: "Settings", icon: Settings, exact: false },
 ];

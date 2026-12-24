@@ -14,7 +14,7 @@ test.describe("FLUX Phase 07 Refreshed Landing, SDK Download & Responsive UX", (
     );
 
     await expect(page.getByText(/Library Manager: Pending Indexing/i)).toBeVisible();
-    await expect(page.getByText(/Available · Phases 04–06/i)).toBeVisible();
+    await expect(page.getByText(/Studio, Console, Simulator & Rules/i)).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth

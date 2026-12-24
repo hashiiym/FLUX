@@ -14,7 +14,7 @@ export default function SignupPage() {
   return (
     <AuthShell
       title="Start building on FLUX"
-      description="Phase 01 invite onboarding. Every user gets a private, empty workspace."
+      description="Invite-only beta onboarding. Every account starts with an isolated workspace."
       configured={env.configured}
       missingEnv={env.missing}
     >

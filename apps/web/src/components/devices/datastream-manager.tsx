@@ -170,7 +170,7 @@ export function DatastreamManager({
           <h2 className="font-display text-xl font-bold tracking-tight">Device Datastreams</h2>
           <p className="mt-1 text-sm text-secondary">
             Typed channel definitions ({deviceStreams.length} / {BETA_MAX_DATASTREAMS_PER_DEVICE}{" "}
-            for selected device). Command channels are prepared for Phase 03 actuator control.
+            for selected device). Command channels enable remote device controls.
           </p>
         </div>
 

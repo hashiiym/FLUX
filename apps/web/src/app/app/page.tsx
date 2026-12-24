@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowRight, FolderKanban, Plus, ShieldCheck } from "lucide-react";
+import { ArrowRight, Compass, FolderKanban, Plus, ShieldCheck } from "lucide-react";
 import { getProjectCountsForUser, listProjectsForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { Badge } from "@/components/ui/badge";
@@ -49,13 +49,22 @@ export default async function WorkspaceOverviewPage() {
           </p>
         </div>
 
-        <Link
-          href="/app/projects?new=1"
-          className={buttonVariants({ variant: "primary", size: "md" })}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New project
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/app/onboarding"
+            className={buttonVariants({ variant: "secondary", size: "md" })}
+          >
+            <Compass className="h-4 w-4" aria-hidden="true" />
+            Setup Wizard
+          </Link>
+          <Link
+            href="/app/projects?new=1"
+            className={buttonVariants({ variant: "primary", size: "md" })}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New project
+          </Link>
+        </div>
       </div>
 
       {/* Real Database Counts + Honest Upcoming Module Status */}
@@ -132,14 +141,17 @@ export default async function WorkspaceOverviewPage() {
           </CardHeader>
           <CardContent className="flex flex-wrap gap-3">
             <Link
-              href="/app/projects?new=1"
+              href="/app/onboarding"
               className={buttonVariants({ variant: "primary", size: "md" })}
             >
-              Create your first project
+              Launch Setup Wizard
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
-            <Link href="/docs" className={buttonVariants({ variant: "secondary", size: "md" })}>
-              Read Quickstart Docs
+            <Link
+              href="/app/projects?new=1"
+              className={buttonVariants({ variant: "secondary", size: "md" })}
+            >
+              Create project manually
             </Link>
           </CardContent>
         </Card>

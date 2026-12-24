@@ -247,3 +247,7 @@ node tools/device-simulator/flux-simulator.mjs --device-id <UUID> --username <FL
 # Run Phase 06 live two-user RLS, threshold alert cooldown & Realtime isolation test
 node tools/supabase-verify/verify-phase06.mjs
 ```
+
+### Phase 08 Guided Onboarding & Browser USB Flashing
+- Open `/app/onboarding` (desktop Chrome or Edge required for WebSerial USB flashing; all other browsers/boards use the built-in Arduino IDE + `FluxClient 0.1.0` fallback).
+- Rebuild the verified credential-free `ESP32-WROOM` binary when modifying `firmware/webflash/flux_wroom_universal/` per `firmware/webflash/README.md`.
