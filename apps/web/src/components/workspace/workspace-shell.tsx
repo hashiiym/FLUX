@@ -219,7 +219,7 @@ export function WorkspaceShell({ displayName, email, children }: WorkspaceShellP
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2">
-              <Badge variant="brand">Phase 06</Badge>
+              <Badge variant="brand">FLUX v0.1</Badge>
               <span className="hidden font-mono text-xs text-secondary sm:inline">
                 Multi-Tenant IoT Workspace
               </span>

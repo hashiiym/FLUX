@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Lock, Server, ShieldAlert } from "lucide-react";
+import { ArrowRight, BookOpen, Download, Lock, Server, ShieldAlert } from "lucide-react";
 import { PublicNavbar } from "@/components/landing/public-navbar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export default function DocsPage() {
           </p>
         </div>
 
-        <div className="mt-8 grid gap-6">
+        <div className="mt-8 grid grid-cols-1 gap-6">
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2 text-accent-text">
@@ -173,6 +173,26 @@ FLUX_INVITE_CODE=optional-server-invite-token`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-secondary">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="https://github.com/hashiiym/FluxClient/archive/refs/tags/0.1.0.zip"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "primary", size: "sm" })}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Download FluxClient 0.1.0 (.zip)
+                </a>
+                <a
+                  href="https://github.com/hashiiym/FluxClient"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  GitHub Repository
+                </a>
+                <Badge variant="warning">Library Manager: Pending Indexing</Badge>
+              </div>
               <ol className="list-decimal space-y-1.5 pl-5">
                 <li>
                   Register a device in your project and create datastreams (e.g.{" "}
@@ -187,16 +207,20 @@ FLUX_INVITE_CODE=optional-server-invite-token`}
                   <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">led</code>).
                 </li>
                 <li>
-                  Copy <code className="font-mono text-xs">firmware/sdk/FluxClient</code> into your
-                  Arduino libraries folder and install <code className="font-mono text-xs">PubSubClient</code>{" "}
-                  + <code className="font-mono text-xs">ArduinoJson v7</code>.
+                  In Arduino IDE choose{" "}
+                  <strong>Sketch &rarr; Include Library &rarr; Add .ZIP Library...</strong> using{" "}
+                  <code className="font-mono text-xs">FluxClient-0.1.0.zip</code>, and install{" "}
+                  <code className="font-mono text-xs">PubSubClient</code> +{" "}
+                  <code className="font-mono text-xs">ArduinoJson</code> in Library Manager
+                  *(official Library Manager indexing for FluxClient itself is pending submission
+                  review)*.
                 </li>
                 <li>
                   Open <code className="font-mono text-xs">FluxSyntheticQuickstart</code> or{" "}
                   <code className="font-mono text-xs">FluxDhtLedNode</code>, copy{" "}
                   <code className="font-mono text-xs">secrets.example.h</code> to{" "}
-                  <code className="font-mono text-xs">secrets.h</code>, and fill Wi-Fi + device
-                  credentials.
+                  <code className="font-mono text-xs">secrets.h</code>, and fill Wi-Fi, broker
+                  host, Root CA, and device credentials.
                 </li>
               </ol>
               <pre className="overflow-x-auto rounded-md border border-border bg-elevated p-4 font-mono text-xs text-foreground">
@@ -211,12 +235,12 @@ void setup() {
 
 void loop() {
   flux.loop();
-  if (flux.shouldPublishNow()) {
-    flux.publishBatch([](JsonObject values) {
-      values["temperature"] = 25.4;
-      values["rssi_dbm"] = WiFi.RSSI();
-    });
-    flux.markPublishedNow();
+  if (flux.isConnected() && flux.shouldPublishNow()) {
+    JsonDocument doc;
+    JsonObject values = doc.to<JsonObject>();
+    values["temperature"] = 25.4;
+    values["rssi_dbm"] = WiFi.RSSI();
+    flux.publishBatch(values);
   }
 }`}
               </pre>

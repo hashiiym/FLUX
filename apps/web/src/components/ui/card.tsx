@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-lg border border-border bg-surface text-foreground",
+        "min-w-0 rounded-lg border border-border bg-surface text-foreground",
         className
       )}
       {...props}
@@ -46,5 +46,5 @@ export function CardContent({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 pb-5", className)} {...props} />;
+  return <div className={cn("min-w-0 px-5 pb-5", className)} {...props} />;
 }

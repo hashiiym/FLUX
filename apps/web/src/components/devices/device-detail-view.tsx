@@ -695,22 +695,6 @@ export function DeviceDetailView({
               </div>
             </div>
 
-            <div className="rounded border border-border bg-background p-3 space-y-1.5 font-mono text-[11px]">
-              <p className="text-secondary uppercase">Canonical FLUX Protocol v1 Topics</p>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate">Pub Telemetry: {provisioningBundle.topics.telemetry}</span>
-                <CopyMini value={provisioningBundle.topics.telemetry} />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate">Pub Status (LWT): {provisioningBundle.topics.status}</span>
-                <CopyMini value={provisioningBundle.topics.status} />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate">Sub Commands (Ph 03): {provisioningBundle.topics.commands}</span>
-                <CopyMini value={provisioningBundle.topics.commands} />
-              </div>
-            </div>
-
             {rotatedSecret && (
               <div className="rounded-md border border-brand/50 bg-brand/10 p-3 space-y-1 font-mono">
                 <p className="text-[11px] font-semibold uppercase text-accent-text">
@@ -760,18 +744,43 @@ export function DeviceDetailView({
               </form>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <Button variant="secondary" size="sm" onClick={handleRotate} disabled={rotating}>
-                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                {rotating ? "Rotating..." : "Rotate credentials"}
-              </Button>
-              {device.provisioning_status !== "revoked" && (
-                <Button variant="destructive" size="sm" onClick={handleRevoke} disabled={revoking}>
-                  <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                  {revoking ? "Revoking..." : "Revoke device"}
-                </Button>
-              )}
-            </div>
+            <details className="group rounded-md border border-border bg-background/60">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-secondary focus-visible:outline-2 focus-visible:outline-brand">
+                <span>Advanced Broker Topics &amp; Credential Controls</span>
+                <span className="text-muted group-open:hidden">Expand</span>
+                <span className="hidden text-muted group-open:inline">Collapse</span>
+              </summary>
+              <div className="space-y-3 border-t border-border p-3">
+                <div className="space-y-1.5 font-mono text-[11px]">
+                  <p className="text-secondary uppercase">Canonical FLUX Protocol v1 Topics</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">Pub Telemetry: {provisioningBundle.topics.telemetry}</span>
+                    <CopyMini value={provisioningBundle.topics.telemetry} />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">Pub Status (LWT): {provisioningBundle.topics.status}</span>
+                    <CopyMini value={provisioningBundle.topics.status} />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">Sub Commands: {provisioningBundle.topics.commands}</span>
+                    <CopyMini value={provisioningBundle.topics.commands} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+                  <Button variant="secondary" size="sm" onClick={handleRotate} disabled={rotating}>
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    {rotating ? "Rotating..." : "Rotate credentials"}
+                  </Button>
+                  {device.provisioning_status !== "revoked" && (
+                    <Button variant="destructive" size="sm" onClick={handleRevoke} disabled={revoking}>
+                      <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                      {revoking ? "Revoking..." : "Revoke device"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </details>
           </CardContent>
         </Card>
 
@@ -876,32 +885,44 @@ export function DeviceDetailView({
                 <Button type="submit" size="sm" disabled={savingConfig}>
                   {savingConfig ? "Saving..." : "Save settings"}
                 </Button>
-                <Button type="button" variant="secondary" size="sm" onClick={handleToggleArchive}>
-                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                  {device.is_archived ? "Unarchive" : "Archive"}
-                </Button>
               </div>
             </form>
 
-            <div className="space-y-2 border-t border-border pt-4">
-              <p className="text-xs font-medium text-destructive">Delete device</p>
-              <Input
-                placeholder={`Type "${device.name}" to delete`}
-                value={deleteConfirm}
-                onChange={(e) => setDeleteConfirm(e.target.value)}
-              />
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="w-full"
-                disabled={deleteConfirm.trim() !== device.name.trim() || deleting}
-                onClick={handleDelete}
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {deleting ? "Deleting..." : "Delete device permanently"}
-              </Button>
-            </div>
+            <details className="group rounded-md border border-border bg-background/60">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-medium text-destructive focus-visible:outline-2 focus-visible:outline-brand">
+                <span>Danger Zone: Archive &amp; Delete Device</span>
+                <span className="font-mono text-[11px] text-muted group-open:hidden">Expand</span>
+                <span className="hidden font-mono text-[11px] text-muted group-open:inline">Collapse</span>
+              </summary>
+              <div className="space-y-3 border-t border-border p-3">
+                <Button type="button" variant="secondary" size="sm" onClick={handleToggleArchive}>
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  {device.is_archived ? "Unarchive device" : "Archive device"}
+                </Button>
+                <div className="space-y-2 border-t border-border pt-3">
+                  <label htmlFor="delete-device-confirm" className="block text-xs font-medium text-destructive">
+                    Type &ldquo;{device.name}&rdquo; to delete permanently
+                  </label>
+                  <Input
+                    id="delete-device-confirm"
+                    placeholder={`Type "${device.name}" to delete`}
+                    value={deleteConfirm}
+                    onChange={(e) => setDeleteConfirm(e.target.value)}
+                  />
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="w-full"
+                    disabled={deleteConfirm.trim() !== device.name.trim() || deleting}
+                    onClick={handleDelete}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {deleting ? "Deleting..." : "Delete device permanently"}
+                  </Button>
+                </div>
+              </div>
+            </details>
           </CardContent>
         </Card>
       </div>

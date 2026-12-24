@@ -264,6 +264,8 @@ export function WidgetRenderer({
                 size="sm"
                 variant={state?.value === true ? "primary" : "secondary"}
                 disabled={controlsDisabled}
+                aria-pressed={state?.value === true}
+                aria-label={`Turn ${widget.title} ON`}
                 onClick={() => void dispatch(true)}
               >
                 <Power className="h-3.5 w-3.5" aria-hidden="true" />
@@ -274,12 +276,23 @@ export function WidgetRenderer({
                 size="sm"
                 variant={state?.value === false ? "primary" : "secondary"}
                 disabled={controlsDisabled}
+                aria-pressed={state?.value === false}
+                aria-label={`Turn ${widget.title} OFF`}
                 onClick={() => void dispatch(false)}
               >
                 OFF
               </Button>
             </div>
-            {msg && <p className="font-mono text-[10px] text-secondary">{msg}</p>}
+            {controlsDisabled && !isPreview && (
+              <p className="font-mono text-[10px] text-muted">
+                Controls locked unless device is online &amp; enabled.
+              </p>
+            )}
+            {msg && (
+              <p role="status" className="font-mono text-[10px] text-secondary">
+                {msg}
+              </p>
+            )}
           </div>
         )}
 
@@ -300,6 +313,7 @@ export function WidgetRenderer({
                 type="button"
                 size="sm"
                 disabled={controlsDisabled}
+                aria-label={`${widget.title}: ${label}`}
                 onClick={() => void dispatch(val)}
                 className="w-full"
               >
