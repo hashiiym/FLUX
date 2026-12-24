@@ -1,318 +1,193 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Download, Lock, Server, ShieldAlert } from "lucide-react";
-import { PublicNavbar } from "@/components/landing/public-navbar";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { Metadata } from "next";
+import { ArrowRight, BookOpen, Cpu, Download, ShieldCheck, Terminal, Wrench } from "lucide-react";
+import { DocsShell } from "@/components/docs/docs-shell";
+import { ALL_DOCS_ARTICLES, DOCS_CATEGORIES, getArticlesForCategory } from "@/lib/docs";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Documentation",
   description:
-    "FLUX developer guide: multi-tenant IoT platform, ESP32 Arduino SDK (FluxClient), Virtual Simulator, and EMQX TLS setup.",
+    "FLUX developer documentation: Getting Started, Hardware Builder, Firmware Studio, NVS Security, Widgets, FluxClient SDK, and ESP32 project tutorials.",
 };
 
-export default function DocsPage() {
+const QUICK_START_CARDS = [
+  {
+    href: "/docs/getting-started/introduction-to-flux",
+    title: "Getting Started",
+    detail: "Beta access, projects, devices, and connecting your first ESP32.",
+    icon: BookOpen,
+  },
+  {
+    href: "/docs/hardware-builder/introduction",
+    title: "Hardware Builder",
+    detail: "Map GPIOs visually with reserved-pin validation and auto-generated firmware.",
+    icon: Cpu,
+  },
+  {
+    href: "/docs/security-and-secrets/why-cloud-compilation-rejects-passwords",
+    title: "Security & Secrets",
+    detail: "Why cloud builds stay secret-free and how local USB writes ESP32 NVS.",
+    icon: ShieldCheck,
+  },
+  {
+    href: "/docs/tutorials/two-leds-and-rgb-lighting-studio",
+    title: "Project Tutorials",
+    detail: "Six practical builds: Dual LED + RGB, DHT sensors, relays, and simulator.",
+    icon: Wrench,
+  },
+];
+
+export default function DocsHomePage() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <PublicNavbar />
-
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
-        <div className="border-b border-border pb-6">
-          <Badge variant="brand">Developer Docs</Badge>
-          <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-            FLUX Core Setup &amp; Architecture
-          </h1>
-          <p className="mt-2 text-base text-secondary">
-            Step-by-step guide for connecting ESP32 boards via Browser USB Flashing or FluxClient
-            0.1.0, testing with the Virtual Simulator, and inspecting traffic in the Console.
+    <DocsShell breadcrumbs={[{ label: "Docs" }]}>
+      <div className="space-y-8">
+        <header className="border-b border-border pb-6">
+          <p className="font-mono text-xs uppercase tracking-wider text-accent-text">
+            FLUX Developer Documentation
           </p>
-        </div>
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            Where hardware meets software
+          </h1>
+          <p className="mt-3 text-base leading-7 text-secondary">
+            Complete reference across all {ALL_DOCS_ARTICLES.length} articles in{" "}
+            {DOCS_CATEGORIES.length} sections — covering ESP32-WROOM onboarding, cloud firmware
+            compilation, Web Serial USB flashing, local NVS credential provisioning, widgets, and{" "}
+            <strong className="font-semibold text-foreground">FluxClient</strong>.
+          </p>
+        </header>
 
-        <div className="mt-8 grid grid-cols-1 gap-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <BookOpen className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">01 / Scope</span>
-              </div>
-              <CardTitle>Platform Architecture &amp; Scope</CardTitle>
-              <CardDescription>
-                Multi-tenant workspaces, device provisioning, live telemetry ingestion, device
-                controls, Studio dashboards, guided USB flashing, and automation rules.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-secondary">
-              <p>
-                <strong className="text-foreground">Available Now:</strong> Guided Setup Wizard
-                with Browser USB flashing (`ESP32-WROOM`) &amp; Arduino IDE quickstart, multi-tenant
-                projects &amp; RLS, EMQX MQTTS provisioning, datastreams (up to 16/device), sensor
-                history + CSV export, Device Controls + ACKs, Dashboard Studio, Developer Console,{" "}
-                <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
-                  FluxClient
-                </code>{" "}
-                SDK, Virtual Simulator, Automation Rules, and Quota Insights.
-              </p>
-              <p>
-                <strong className="text-foreground">Planned Roadmap:</strong> Secure OTA firmware
-                updates and expanded non-ESP32 board targets.
-              </p>
-              <div className="pt-1">
+        {/* Quick Start Paths */}
+        <section aria-labelledby="quick-paths-heading" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <h2 id="quick-paths-heading" className="sr-only">
+            Recommended entry points
+          </h2>
+          {QUICK_START_CARDS.map((card) => {
+            const Icon = card.icon;
+            return (
+              <Link
+                key={card.href}
+                href={card.href}
+                className="group rounded-lg border border-border bg-surface p-4 transition-colors hover:border-brand/50"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground group-hover:text-accent-text">
+                    <Icon className="h-4 w-4 text-accent-text" aria-hidden="true" />
+                    <span>{card.title}</span>
+                  </div>
+                  <ArrowRight
+                    className="h-3.5 w-3.5 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-accent-text"
+                    aria-hidden="true"
+                  />
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-secondary">{card.detail}</p>
+              </Link>
+            );
+          })}
+        </section>
+
+        {/* FluxClient SDK & Virtual Device Simulator Strip (Preserved SDK Distribution Contract) */}
+        <section
+          aria-labelledby="sdk-and-sim-heading"
+          className="grid min-w-0 grid-cols-1 gap-4 rounded-lg border border-border bg-surface p-5 sm:grid-cols-2"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-accent-text">
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Arduino ESP32 SDK</span>
+            </div>
+            <h2 id="sdk-and-sim-heading" className="mt-1.5 text-base font-semibold text-foreground">
+              FluxClient 0.1.0 Library
+            </h2>
+            <p className="mt-1 text-xs leading-5 text-secondary">
+              MIT-licensed ESP32 Arduino library wrapping TLS MQTT, SNTP sync, telemetry batching,
+              and command ACKs.
+            </p>
+            <p className="mt-2 font-mono text-[11px] text-amber-500">
+              Library Manager: Pending Indexing
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <a
+                href="https://github.com/hashiiym/FluxClient/archive/refs/tags/0.1.0.zip"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-xs font-medium text-white hover:bg-brand/90"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Download FluxClient 0.1.0
+              </a>
+              <Link
+                href="/docs/fluxclient-sdk/installation-and-setup"
+                className="text-xs font-medium text-secondary underline decoration-border underline-offset-4 hover:text-foreground"
+              >
+                SDK Reference &rarr;
+              </Link>
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-4 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-accent-text">
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Hardware-Free Testing</span>
+            </div>
+            <h3 className="mt-1.5 text-base font-semibold text-foreground">
+              Virtual Device Simulator
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-secondary">
+              Test datastreams, dashboards, command ACKs, and automation thresholds in real time
+              without physical ESP32 hardware.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Link
+                href="/docs/getting-started/simulator-only-quickstart"
+                className="inline-flex h-8 items-center rounded-md border border-border bg-elevated px-3 text-xs font-medium text-foreground hover:border-brand/50"
+              >
+                Simulator Quickstart &rarr;
+              </Link>
+              <Link
+                href="/docs/templates-and-simulator/virtual-devices"
+                className="text-xs font-medium text-secondary underline decoration-border underline-offset-4 hover:text-foreground"
+              >
+                Simulated vs Physical &rarr;
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* All 17 Documentation Categories */}
+        <section aria-labelledby="all-sections-heading" className="space-y-4">
+          <div>
+            <h2 id="all-sections-heading" className="font-display text-xl font-semibold text-foreground">
+              FLUX Core Setup &amp; Architecture
+            </h2>
+            <p className="mt-1 text-xs text-secondary">
+              Browse all {DOCS_CATEGORIES.length} documentation categories across the workspace, SDK, security model, and reference guides.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {DOCS_CATEGORIES.map((cat) => {
+              const articles = getArticlesForCategory(cat.slug);
+              return (
                 <Link
-                  href="/app/projects"
-                  className="inline-flex h-8 items-center rounded-md border border-border bg-elevated px-3 text-xs font-medium text-foreground hover:border-brand/50"
+                  key={cat.slug}
+                  href={`/docs/${cat.slug}`}
+                  className="flex flex-col justify-between rounded-lg border border-border bg-surface p-4 transition-colors hover:border-brand/50"
                 >
-                  Open Projects &amp; Firmware Studio &rarr;
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-foreground">{cat.title}</h3>
+                      <span className="font-mono text-[11px] text-muted">
+                        {articles.length} {articles.length === 1 ? "guide" : "guides"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-5 text-secondary">{cat.description}</p>
+                  </div>
                 </Link>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <Lock className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  02 / Auth & Invite Policy
-                </span>
-              </div>
-              <CardTitle>Invite-only onboarding & public signup transition</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-secondary">
-              <p>
-                FLUX is designed as a multi-user public IoT platform, operating in invite-only beta
-                to stay within ₹0/month free-tier limits.
-              </p>
-              <ul className="list-disc space-y-1.5 pl-5">
-                <li>
-                  Configure Supabase Auth with{" "}
-                  <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
-                    Enable sign ups = OFF
-                  </code>{" "}
-                  or set{" "}
-                  <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
-                    FLUX_INVITE_CODE
-                  </code>{" "}
-                  on the server.
-                </li>
-                <li>
-                  Add{" "}
-                  <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
-                    /auth/callback
-                  </code>{" "}
-                  and{" "}
-                  <code className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs">
-                    /reset-password
-                  </code>{" "}
-                  to Supabase Auth Redirect URLs.
-                </li>
-                <li>
-                  Do not open public signup until custom SMTP, bot protection, and per-tenant
-                  quotas are enabled.
-                </li>
-              </ul>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <Server className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  03 / Environment Variables
-                </span>
-              </div>
-              <CardTitle>Required configuration (.env.local)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <pre className="overflow-x-auto rounded-md border border-border bg-elevated p-4 font-mono text-xs text-foreground">
-{`NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-FLUX_INVITE_CODE=optional-server-invite-token`}
-              </pre>
-              <p className="mt-3 text-xs text-muted">
-                Never expose <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> or broker
-                admin secrets in <code className="font-mono">NEXT_PUBLIC_*</code> variables.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  04 / Isolated MQTT POC
-                </span>
-              </div>
-              <CardTitle>EMQX Cloud Serverless verification</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-secondary">
-              <p>
-                Use <code className="font-mono text-xs">tools/mqtt-poc/verify-mqtt-poc.mjs</code>{" "}
-                against an EMQX Cloud Serverless deployment configured with a strict $0 spend limit.
-                The script tests TLS certificate validation, anonymous denial, username-bound ACLs,
-                cross-device topic isolation, REST command publish, and credential revocation on{" "}
-                <code className="font-mono text-xs">flux/poc/devices/...</code>.
-              </p>
-              <p>
-                Full operator steps are documented in{" "}
-                <code className="font-mono text-xs">docs/SETUP.md</code> in the repository.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <BookOpen className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  05 / FLUX Arduino SDK (Beginner Quickstart)
-                </span>
-              </div>
-              <CardTitle>Connect an ESP32 in 5 minutes with FluxClient</CardTitle>
-              <CardDescription>
-                Zero-copy canonical telemetry, NTP UTC timestamps, TLS root CA verification, and
-                automatic command deduplication + ACK emission.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-secondary">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <a
-                  href="https://github.com/hashiiym/FluxClient/archive/refs/tags/0.1.0.zip"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "primary", size: "sm" })}
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Download FluxClient 0.1.0 (.zip)
-                </a>
-                <a
-                  href="https://github.com/hashiiym/FluxClient"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  GitHub Repository
-                </a>
-                <Badge variant="warning">Library Manager: Pending Indexing</Badge>
-              </div>
-              <ol className="list-decimal space-y-1.5 pl-5">
-                <li>
-                  Register a device in your project and create datastreams (e.g.{" "}
-                  <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">
-                    temperature
-                  </code>
-                  ,{" "}
-                  <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">
-                    rssi_dbm
-                  </code>
-                  , and optional command{" "}
-                  <code className="rounded bg-elevated px-1 py-0.5 font-mono text-xs">led</code>).
-                </li>
-                <li>
-                  In Arduino IDE choose{" "}
-                  <strong>Sketch &rarr; Include Library &rarr; Add .ZIP Library...</strong> using{" "}
-                  <code className="font-mono text-xs">FluxClient-0.1.0.zip</code>, and install{" "}
-                  <code className="font-mono text-xs">PubSubClient</code> +{" "}
-                  <code className="font-mono text-xs">ArduinoJson</code> in Library Manager
-                  *(official Library Manager indexing for FluxClient itself is pending submission
-                  review)*.
-                </li>
-                <li>
-                  Open <code className="font-mono text-xs">FluxSyntheticQuickstart</code> or{" "}
-                  <code className="font-mono text-xs">FluxDhtLedNode</code>, copy{" "}
-                  <code className="font-mono text-xs">secrets.example.h</code> to{" "}
-                  <code className="font-mono text-xs">secrets.h</code>, and fill Wi-Fi, broker
-                  host, Root CA, and device credentials.
-                </li>
-              </ol>
-              <pre className="overflow-x-auto rounded-md border border-border bg-elevated p-4 font-mono text-xs text-foreground">
-{`#include <FluxClient.h>
-FluxClient flux;
-
-void setup() {
-  flux.setPublishInterval(30); // Enforced >= 10s free-tier floor
-  flux.onCommand(handleCommand);
-  flux.begin(cfg);
-}
-
-void loop() {
-  flux.loop();
-  if (flux.isConnected() && flux.shouldPublishNow()) {
-    JsonDocument doc;
-    JsonObject values = doc.to<JsonObject>();
-    values["temperature"] = 25.4;
-    values["rssi_dbm"] = WiFi.RSSI();
-    flux.publishBatch(values);
-  }
-}`}
-              </pre>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <Server className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  06 / Virtual Device Simulator
-                </span>
-              </div>
-              <CardTitle>Test telemetry &amp; ACKs without physical hardware</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-secondary">
-              <p>
-                Open any project&apos;s <strong className="text-foreground">Console</strong> tab to
-                inspect real-time <code className="font-mono text-xs">events</code> and run
-                interactive Virtual Simulator MQTTS bursts, or launch the continuous CLI simulator:
-              </p>
-              <pre className="overflow-x-auto rounded-md border border-border bg-elevated p-4 font-mono text-xs text-foreground">
-{`node tools/device-simulator/flux-simulator.mjs \\
-  --device-id <VIRTUAL_DEVICE_UUID> \\
-  --username <FLUX_DEV_USERNAME> \\
-  --interval 15`}
-              </pre>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2 text-accent-text">
-                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                <span className="font-mono text-xs uppercase tracking-wider">
-                  07 / Automation, Schedules &amp; Local Safety
-                </span>
-              </div>
-              <CardTitle>Automation rules, alerts &amp; system health</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm text-secondary">
-              <p>
-                Telemetry threshold and offline connectivity rules evaluate directly inside
-                PostgreSQL triggers (minimum 60s cooldown, 0 extra broker rules or paid AI APIs) and
-                deliver real-time alerts into{" "}
-                <code className="font-mono text-xs">/app/projects/[id]/automations</code>.
-              </p>
-              <p>
-                <strong className="text-foreground">Safety Policy:</strong> Cloud rules and
-                schedules (&ge; 5m interval) are non-safety-critical conveniences; embedded ESP32
-                firmware must retain local failsafes offline.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="mt-10 flex flex-wrap items-center gap-3 border-t border-border pt-6">
-          <Link href="/signup" className={buttonVariants({ variant: "primary", size: "md" })}>
-            Start building
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-          <Link href="/login" className={buttonVariants({ variant: "secondary", size: "md" })}>
-            Sign in to workspace
-          </Link>
-        </div>
-      </main>
-    </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </DocsShell>
   );
 }

@@ -671,6 +671,12 @@ export function FirmwareStudioWorkspace({
             <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
             Hardware Builder
           </Link>
+          <Link
+            href="/docs/firmware-studio/quick-setup"
+            className="px-2 text-xs font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+          >
+            Compilation &amp; USB setup
+          </Link>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -717,8 +723,16 @@ export function FirmwareStudioWorkspace({
       )}
 
       {bannerError && (
-        <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          <span>{bannerError}</span>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{bannerError}</span>
+            <Link
+              href="/docs/security-and-secrets/why-cloud-compilation-rejects-passwords"
+              className="font-medium underline underline-offset-4"
+            >
+              Understanding secrets guide &rarr;
+            </Link>
+          </div>
           <button type="button" onClick={() => setBannerError(null)} aria-label="Dismiss error">
             <X className="h-3.5 w-3.5" />
           </button>

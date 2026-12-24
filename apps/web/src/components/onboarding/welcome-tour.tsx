@@ -29,24 +29,32 @@ const TOUR_STEPS = [
     title: "Create isolated IoT projects",
     summary:
       "Every project isolates your devices, datastreams, dashboards, firmware sketches, and automation rules under strict tenant boundaries.",
+    docsHref: "/docs/getting-started/creating-your-first-project",
+    docsLabel: "Project setup & beta requirements",
     icon: FolderKanban,
   },
   {
     title: "Register ESP32 or virtual devices",
     summary:
       "Add physical ESP32 hardware or start with a virtual device simulator. Each node receives its own MQTT identity and TLS credentials.",
+    docsHref: "/docs/devices/administrator-assisted-authorization",
+    docsLabel: "Device authorization & beta limits",
     icon: Cpu,
   },
   {
     title: "Map hardware & compile in the cloud",
     summary:
       "Configure ESP32 GPIOs visually, compile Arduino C++ in isolated cloud sandboxes, and flash over USB without local setup.",
+    docsHref: "/docs/security-and-secrets/how-local-usb-provisioning-works",
+    docsLabel: "USB NVS provisioning & compilation",
     icon: Terminal,
   },
   {
     title: "Build live dashboards & rules",
     summary:
       "Monitor sensors in real time, control actuators with verified ACKs, save reusable device templates, and configure threshold alerts.",
+    docsHref: "/docs/getting-started/your-first-dashboard",
+    docsLabel: "Dashboard & first hardware control",
     icon: LayoutGrid,
   },
 ];
@@ -167,7 +175,13 @@ export function WelcomeTour({ initialState, hasProjects }: WelcomeTourProps) {
           </button>
         </div>
         <CardDescription className="max-w-2xl text-sm text-secondary">
-          {activeStep.summary}
+          {activeStep.summary}{" "}
+          <Link
+            href={activeStep.docsHref}
+            className="font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+          >
+            {activeStep.docsLabel} &rarr;
+          </Link>
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

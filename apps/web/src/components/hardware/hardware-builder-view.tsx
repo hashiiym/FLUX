@@ -308,6 +308,12 @@ export function HardwareBuilderView({
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Add component
           </Button>
+          <Link
+            href="/docs/hardware-builder/gpio-pin-assignment"
+            className="px-2 text-xs font-medium text-accent-text underline decoration-brand/40 underline-offset-4 hover:decoration-brand"
+          >
+            GPIO &amp; wiring reference
+          </Link>
         </div>
       </div>
 

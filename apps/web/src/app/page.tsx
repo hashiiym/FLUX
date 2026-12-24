@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
@@ -51,6 +52,39 @@ void loop() {
     flux.publishSingle("rssi_dbm", (long)WiFi.RSSI());
   }
 }`;
+
+const SHOWCASE_ITEMS = [
+  {
+    src: "/showcase/devices.png",
+    title: "Device Manager",
+    description: "Register ESP32 or virtual devices, verify provisioning, and manage per-device credentials.",
+  },
+  {
+    src: "/showcase/hardware-builder.png",
+    title: "Hardware Builder",
+    description: "Assign ESP32-WROOM GPIO pins visually with conflict guards and automatic channel synchronization.",
+  },
+  {
+    src: "/showcase/firmware-studio.png",
+    title: "Firmware Studio",
+    description: "Multi-file Arduino C++ editor with cloud build quota protection and serial output.",
+  },
+  {
+    src: "/showcase/quick-setup-usb.png",
+    title: "Browser USB Flashing & NVS",
+    description: "Flash ESP32-WROOM firmware and provision Wi-Fi and MQTT secrets locally over Web Serial.",
+  },
+  {
+    src: "/showcase/dashboard-studio.png",
+    title: "Dashboard Studio",
+    description: "Build custom monitoring views with live charts, switches, gauges, and RGB controls.",
+  },
+  {
+    src: "/showcase/developer-console.png",
+    title: "Developer Console",
+    description: "Inspect live MQTT telemetry, commands, acknowledgements, and Virtual Simulator bursts.",
+  },
+];
 
 const CAPABILITIES = [
   {
@@ -368,6 +402,58 @@ export default function LandingPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Sanitized Platform Showcase Gallery */}
+        <section id="showcase" className="border-b border-border py-14 sm:py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wider text-accent-text">
+                  Product Showcase
+                </p>
+                <h2 className="mt-1 font-display text-2xl font-bold tracking-tight sm:text-3xl">
+                  Inside the FLUX workspace.
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm text-secondary">
+                  Sanitized workspace captures from development preview and verified core workflows.
+                  Device identifiers and account emails are redacted.
+                </p>
+              </div>
+              <Link
+                href="/docs/getting-started/understanding-the-workspace"
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                Explore Documentation
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {SHOWCASE_ITEMS.map((item) => (
+                <figure
+                  key={item.title}
+                  className="overflow-hidden rounded-lg border border-border bg-surface"
+                >
+                  <div className="aspect-[16/10] w-full overflow-hidden border-b border-border bg-background">
+                    <Image
+                      src={item.src}
+                      alt={`${item.title} workspace interface screenshot`}
+                      width={1366}
+                      height={820}
+                      loading="eager"
+                      unoptimized
+                      className="h-full w-full object-cover object-top"
+                    />
+                  </div>
+                  <figcaption className="p-4">
+                    <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                    <p className="mt-1 text-xs leading-5 text-secondary">{item.description}</p>
+                  </figcaption>
+                </figure>
+              ))}
             </div>
           </div>
         </section>

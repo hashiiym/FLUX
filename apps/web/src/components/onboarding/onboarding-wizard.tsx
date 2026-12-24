@@ -51,6 +51,16 @@ const STEP_LABELS = [
   "Dashboard",
 ];
 
+const STEP_DOCS_HREFS = [
+  "/docs/getting-started/creating-your-first-project",
+  "/docs/getting-started/registering-your-first-device",
+  "/docs/devices/administrator-assisted-authorization",
+  "/docs/firmware-studio/quick-setup",
+  "/docs/security-and-secrets/how-local-usb-provisioning-works",
+  "/docs/getting-started/connecting-your-first-esp32",
+  "/docs/getting-started/your-first-dashboard",
+];
+
 function CopyInline({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -542,6 +552,12 @@ PASTE_EMQX_SERVERLESS_ROOT_CA_CERTIFICATE_HERE
           >
             Reset progress
           </button>
+          <Link
+            href={STEP_DOCS_HREFS[step - 1] ?? "/docs/getting-started/introduction-to-flux"}
+            className="text-xs font-medium text-accent-text underline underline-offset-2 hover:text-brand"
+          >
+            Step {step} Guide &rarr;
+          </Link>
         </div>
       </div>
 
