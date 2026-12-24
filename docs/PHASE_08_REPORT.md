@@ -2,7 +2,7 @@
 
 **Date:** 24 December 2026  
 **Branch:** `feat/phase-08-onboarding-webflash` (branched from merged Phase 07 `main` commit `170fc78`)  
-**Phase Status:** **IMPLEMENTATION VERIFIED — PENDING Physical ESP32-WROOM Hardware Test & Owner Merge Approval**  
+**Phase Status:** **VERIFIED & MERGED TO `main` (Phase 09 Baseline) — Physical ESP32-WROOM USB Hardware Test Remains `PENDING` Device Check**  
 **Budget Spent:** ₹0 / $0 (Preserved all free-tier quotas and zero paid dependencies)
 
 ---
@@ -50,7 +50,7 @@
 | Check | Command | Status | Observed Output |
 |---|---|---|---|
 | MQTT POC Negative Auth Unit Tests | `npm --prefix tools/mqtt-poc test` | **PASS** | `8/8` tests passed |
-| Live Multi-Tenant & Protocol Regressions | `verify-phase06.mjs`, `verify-phase05.mjs`, `verify-phase03.mjs`, `verify-phase02.mjs`, `verify-rls.mjs`, `verify-mqtt-poc.mjs --test-webhook` | **PASS** | All Supabase RLS isolation, EMQX TLS/ACL, webhook auth, command/ACK, simulator, and automation checks exited `0` (run prior to UI-only wrapping adjustment; no API/DB/Edge/MQTT files edited afterward) |
+| Live Multi-Tenant & Protocol Regressions | `verify-rls.mjs`, `verify-phase02..06.mjs`, `verify-mqtt-poc.mjs --test-webhook` | **PASS** | Re-verified cleanly on `feat/phase-08-onboarding-webflash` (`51c7223`): all Supabase RLS isolation, EMQX TLS/ACL, webhook auth, command/ACK, simulator, and automation checks exited `0` |
 
 ### 2.3 Pending Hardware Verification
 | Check | Status | Notes |
