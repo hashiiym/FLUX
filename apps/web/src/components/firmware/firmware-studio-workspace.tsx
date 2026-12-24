@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  ArrowRight,
   Check,
+  CheckCircle2,
   Code2,
   Download,
   ExternalLink,
@@ -13,11 +16,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Play,
-  Plug,
   Redo2,
-  RefreshCw,
   Save,
-  Settings2,
+  Sliders,
   Square,
   Terminal,
   Trash2,
@@ -26,54 +27,44 @@ import {
   Usb,
   X,
 } from "lucide-react";
+import {
+  CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
+  type CloudBuildQuotaStatus,
+  type CompiledFlashSegment,
+} from "@/lib/cloud-compile-types";
 import { buildSecretsHeaderTemplate, getBuiltinSketchExamples } from "@/lib/firmware-studio";
+import {
+  base64ToUint8Array,
+  flashEsp32SegmentsViaWebSerial,
+  isWebSerialSupported,
+  openWebSerialMonitor,
+  type WebSerialMonitorHandle,
+} from "@/lib/webflash";
 import { WebFlashPanel } from "@/components/onboarding/webflash-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { DeviceRow, FirmwareSketchRow, SketchFileEntry } from "@/types/database";
+import type {
+  DeviceHardwareMappingRow,
+  DeviceRow,
+  FirmwareSketchRow,
+  SketchFileEntry,
+} from "@/types/database";
 
 interface FirmwareStudioWorkspaceProps {
   projectId: string;
   devices: DeviceRow[];
   initialSketches: FirmwareSketchRow[];
+  initialMappings?: DeviceHardwareMappingRow[];
   initialDeviceId: string;
   initialExample: string;
   brokerHost: string;
   brokerPort: number;
 }
 
-interface CompanionStatus {
-  cliFound: boolean;
-  cliVersion: string | null;
-  esp32CoreInstalled: boolean;
-  libraries: Record<string, boolean>;
-  errorCode?: string;
-  error?: string;
-}
-
-interface SerialPortEntry {
-  address: string;
-  label: string;
-  friendlyName?: string;
-  chipHint?: string | null;
-  vid?: string | null;
-  pid?: string | null;
-  boards: string[];
-  isUsb?: boolean;
-  isBluetooth?: boolean;
-}
-
-interface PortDiagnostics {
-  totalPorts: number;
-  usbAdapterCount: number;
-  bluetoothPortCount: number;
-  issue?: { code: string; message: string } | null;
-}
-
-const COMPANION_DEFAULT_URL = "http://127.0.0.1:41935";
-const COMPANION_TOKEN_STORAGE = "flux-companion-token";
+type StudioTab = "quick" | "code" | "arduino_ide";
+type BuildStatus = "idle" | "compiling" | "flashing" | "succeeded" | "failed" | "cancelled";
 
 function highlightCppLine(line: string): React.ReactNode {
   if (!line) return " ";
@@ -85,7 +76,7 @@ function highlightCppLine(line: string): React.ReactNode {
     return <span className="text-accent-text">{line}</span>;
   }
   const tokens = line.split(
-    /("(?:[^"\\]|\\.)*"|\b(?:void|bool|int|long|float|double|uint8_t|const|static|return|if|else|for|while|struct|true|false|String|JsonDocument|JsonObject|FluxClient|FluxConfig)\b)/g
+    /("(?:[^"\\]|\\.)*"|\b(?:void|bool|int|long|float|double|uint8_t|const|static|return|if|else|for|while|struct|true|false|String|JsonDocument|JsonObject|FluxClient|FluxConfig|Preferences)\b)/g
   );
   return tokens.map((tok, i) => {
     if (!tok) return null;
@@ -97,7 +88,7 @@ function highlightCppLine(line: string): React.ReactNode {
       );
     }
     if (
-      /^(void|bool|int|long|float|double|uint8_t|const|static|return|if|else|for|while|struct|true|false|String|JsonDocument|JsonObject|FluxClient|FluxConfig)$/.test(
+      /^(void|bool|int|long|float|double|uint8_t|const|static|return|if|else|for|while|struct|true|false|String|JsonDocument|JsonObject|FluxClient|FluxConfig|Preferences)$/.test(
         tok
       )
     ) {
@@ -111,31 +102,30 @@ function highlightCppLine(line: string): React.ReactNode {
   });
 }
 
-function formatPortOptionLabel(p: SerialPortEntry): string {
-  if (p.chipHint) return `${p.address} — ${p.chipHint} (USB)`;
-  if (p.isUsb) return `${p.address} — ${p.friendlyName || "USB Serial"}`;
-  if (p.boards && p.boards.length > 0) return `${p.address} — ${p.boards[0]}`;
-  if (p.isBluetooth) return `${p.address} — Bluetooth Serial`;
-  return `${p.address} — ${p.label}`;
-}
-
 export function FirmwareStudioWorkspace({
   projectId,
   devices,
   initialSketches,
+  initialMappings = [],
   initialDeviceId,
   initialExample,
   brokerHost,
   brokerPort,
 }: FirmwareStudioWorkspaceProps) {
-  const [studioMode, setStudioMode] = useState<"ide" | "webflash" | "arduino_ide">("ide");
+  const [studioTab, setStudioTab] = useState<StudioTab>("code");
   const [explorerOpen, setExplorerOpen] = useState(true);
-  const [companionModalOpen, setCompanionModalOpen] = useState(false);
-  const [uploadConfirmOpen, setUploadConfirmOpen] = useState(false);
+  const [flashConfirmOpen, setFlashConfirmOpen] = useState(false);
+  const [webSerialReady, setWebSerialReady] = useState<boolean>(false);
+
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(initialDeviceId);
   const selectedDevice = useMemo(
     () => devices.find((d) => d.id === selectedDeviceId) ?? null,
     [devices, selectedDeviceId]
+  );
+
+  const deviceMappings = useMemo(
+    () => initialMappings.filter((m) => m.device_id === selectedDeviceId),
+    [initialMappings, selectedDeviceId]
   );
 
   const examples = useMemo(
@@ -149,11 +139,23 @@ export function FirmwareStudioWorkspace({
     [brokerHost, brokerPort, selectedDevice?.id, selectedDevice?.mqtt_username]
   );
 
+  const matchedInitialSketch = useMemo(
+    () =>
+      initialSketches.find((s) => s.device_id === initialDeviceId) ?? initialSketches[0] ?? null,
+    [initialDeviceId, initialSketches]
+  );
+
   const defaultEx = examples.find((e) => e.id === initialExample) ?? examples[0]!;
   const [sketches, setSketches] = useState<FirmwareSketchRow[]>(initialSketches);
-  const [activeSketchId, setActiveSketchId] = useState<string>("");
-  const [sketchName, setSketchName] = useState<string>(defaultEx.label);
-  const [files, setFiles] = useState<SketchFileEntry[]>(defaultEx.files);
+  const [activeSketchId, setActiveSketchId] = useState<string>(matchedInitialSketch?.id ?? "");
+  const [sketchName, setSketchName] = useState<string>(
+    matchedInitialSketch?.name ?? defaultEx.label
+  );
+  const [files, setFiles] = useState<SketchFileEntry[]>(
+    matchedInitialSketch && Array.isArray(matchedInitialSketch.files) && matchedInitialSketch.files.length > 0
+      ? matchedInitialSketch.files
+      : defaultEx.files
+  );
   const [activeFileIdx, setActiveFileIdx] = useState<number>(0);
   const [undoStack, setUndoStack] = useState<SketchFileEntry[][]>([]);
   const [redoStack, setRedoStack] = useState<SketchFileEntry[][]>([]);
@@ -161,29 +163,25 @@ export function FirmwareStudioWorkspace({
   const [newTabName, setNewTabName] = useState("");
   const [syntaxView, setSyntaxView] = useState(false);
   const [savingSketch, setSavingSketch] = useState(false);
-
-  // Local Companion & Port State
-  const [companionUrl, setCompanionUrl] = useState(COMPANION_DEFAULT_URL);
-  const [companionToken, setCompanionToken] = useState("");
-  const [companionConnected, setCompanionConnected] = useState(false);
-  const [companionStatus, setCompanionStatus] = useState<CompanionStatus | null>(null);
-  const [ports, setPorts] = useState<SerialPortEntry[]>([]);
-  const [portDiag, setPortDiag] = useState<PortDiagnostics | null>(null);
-  const [selectedPort, setSelectedPort] = useState<string>("");
   const [boardFqbn, setBoardFqbn] = useState<"esp32:esp32:esp32">("esp32:esp32:esp32");
-  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
-  // Bottom Panel State (Output + Serial Monitor)
+  // Cloud Compile + Artifact + Quota State
+  const [quota, setQuota] = useState<CloudBuildQuotaStatus | null>(null);
+  const [buildStatus, setBuildStatus] = useState<BuildStatus>("idle");
+  const [buildProgress, setBuildProgress] = useState(0);
+  const [compilerLogs, setCompilerLogs] = useState<string[]>([]);
+  const [compiledArtifact, setCompiledArtifact] = useState<{
+    snapshotId: string;
+    segments: CompiledFlashSegment[];
+    totalBinaryBytes: number;
+    wallMs: number;
+    activeCpuMs: number;
+  } | null>(null);
+  const [binaryFallbackOpen, setBinaryFallbackOpen] = useState(false);
+
+  // Bottom Panel + Browser Web Serial Monitor
   const [bottomTab, setBottomTab] = useState<"output" | "serial">("output");
   const [bottomHeight, setBottomHeight] = useState<number>(210);
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [jobStatus, setJobStatus] = useState<
-    "idle" | "compiling" | "uploading" | "succeeded" | "failed" | "cancelled"
-  >("idle");
-  const [jobProgress, setJobProgress] = useState(0);
-  const [compilerLogs, setCompilerLogs] = useState<string[]>([]);
-
-  // Serial Monitor State
   const [baudRate, setBaudRate] = useState<number>(115200);
   const [serialRunning, setSerialRunning] = useState(false);
   const [serialLines, setSerialLines] = useState<string[]>([]);
@@ -196,26 +194,35 @@ export function FirmwareStudioWorkspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const outputRef = useRef<HTMLPreElement | null>(null);
   const serialRef = useRef<HTMLPreElement | null>(null);
-  const portsInFlightRef = useRef(false);
-  const selectedPortRef = useRef(selectedPort);
-
-  const isJobBusy = jobStatus === "compiling" || jobStatus === "uploading";
-
-  useEffect(() => {
-    selectedPortRef.current = selectedPort;
-  }, [selectedPort]);
+  const compileAbortRef = useRef<AbortController | null>(null);
+  const serialHandleRef = useRef<WebSerialMonitorHandle | null>(null);
 
   const activeFile = files[activeFileIdx] ?? files[0]!;
   const lineCount = Math.max(1, (activeFile?.content ?? "").split("\n").length);
+  const isBusy = buildStatus === "compiling" || buildStatus === "flashing";
+
+  const loadQuota = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/v1/projects/${projectId}/firmware/quota`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && json.data) {
+        setQuota(json.data as CloudBuildQuotaStatus);
+      }
+    } catch {
+      // Ignore quota probe errors
+    }
+  }, [projectId]);
 
   useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem(COMPANION_TOKEN_STORAGE);
-      if (saved) setCompanionToken(saved);
-    } catch {
-      // Ignore storage error
-    }
-  }, []);
+    setWebSerialReady(isWebSerialSupported());
+    void loadQuota();
+    return () => {
+      void serialHandleRef.current?.close();
+    };
+  }, [loadQuota]);
 
   useEffect(() => {
     if (autoScroll && serialRef.current) {
@@ -229,197 +236,12 @@ export function FirmwareStudioWorkspace({
     }
   }, [compilerLogs]);
 
-  const companionFetch = useCallback(
-    async (path: string, init?: RequestInit, overrideToken?: string) => {
-      return fetch(`${companionUrl.replace(/\/+$/, "")}${path}`, {
-        ...init,
-        headers: {
-          "Content-Type": "application/json",
-          "X-Flux-Companion-Token": (overrideToken ?? companionToken).trim(),
-          ...(init?.headers || {}),
-        },
-      });
-    },
-    [companionToken, companionUrl]
-  );
-
-  const refreshPorts = useCallback(
-    async (silent = false) => {
-      if (!companionConnected || portsInFlightRef.current) return;
-      if (silent && (isJobBusy || serialRunning)) return;
-      portsInFlightRef.current = true;
-      try {
-        const res = await companionFetch("/api/ports");
-        if (res.status === 401) {
-          setCompanionConnected(false);
-          if (!silent) setBannerError("Companion token rejected or restarted. Pair again.");
-          return;
-        }
-        const json = await res.json();
-        if (res.ok && json.success) {
-          if (json.suspendedDuringJob) return;
-          const list = (json.data ?? []) as SerialPortEntry[];
-          setPorts(list);
-          setPortDiag((json.diagnostics ?? null) as PortDiagnostics | null);
-          const currentSelected = selectedPortRef.current;
-          if (list.length > 0 && (!currentSelected || !list.some((p) => p.address === currentSelected))) {
-            const preferred = list.find((p) => p.isUsb && !p.isBluetooth) ?? list[0]!;
-            setSelectedPort(preferred.address);
-          }
-        }
-      } catch {
-        setCompanionConnected(false);
-        if (!silent) {
-          setBannerError("Lost connection to local FLUX Companion (127.0.0.1:41935).");
-        }
-      } finally {
-        portsInFlightRef.current = false;
-      }
-    },
-    [companionConnected, companionFetch, isJobBusy, serialRunning]
-  );
-
-  // Auto-refresh COM ports every 10s when companion is paired and idle (suspended during compile/upload/serial)
-  useEffect(() => {
-    if (!companionConnected || isJobBusy || serialRunning) return;
-    const id = window.setInterval(() => {
-      void refreshPorts(true);
-    }, 10000);
-    return () => window.clearInterval(id);
-  }, [companionConnected, isJobBusy, serialRunning, refreshPorts]);
-
-  async function connectCompanion(e?: React.FormEvent) {
-    if (e) e.preventDefault();
-    setBannerError(null);
-    setBannerOk(null);
-    if (!companionToken.trim()) {
-      setBannerError("Paste the pairing token printed by `node tools/flux-companion/server.mjs`.");
-      return;
-    }
-    try {
-      window.sessionStorage.setItem(COMPANION_TOKEN_STORAGE, companionToken.trim());
-    } catch {
-      // Ignore
-    }
-    try {
-      const [statusRes, portsRes] = await Promise.all([
-        companionFetch("/api/status"),
-        companionFetch("/api/ports"),
-      ]);
-      const statusJson = await statusRes.json();
-      const portsJson = await portsRes.json();
-      if (!statusRes.ok || !statusJson.success) {
-        setCompanionConnected(false);
-        setBannerError(statusJson.error || "Pairing rejected. Verify companion token.");
-        return;
-      }
-      const status = statusJson.data as CompanionStatus;
-      setCompanionStatus(status);
-      setCompanionConnected(true);
-      setCompanionModalOpen(false);
-
-      const list = (portsJson.data ?? []) as SerialPortEntry[];
-      setPorts(list);
-      setPortDiag((portsJson.diagnostics ?? null) as PortDiagnostics | null);
-      const preferred = list.find((p) => p.isUsb && !p.isBluetooth) ?? list[0];
-      if (preferred) setSelectedPort(preferred.address);
-
-      if (!status.cliFound) {
-        setBannerError(status.error || "Arduino CLI not found on this machine.");
-      } else if (!status.esp32CoreInstalled) {
-        setBannerError("ESP32 core missing in Arduino CLI. Run: arduino-cli core install esp32:esp32");
-      } else {
-        setBannerOk("Local FLUX Companion connected cleanly.");
-      }
-    } catch {
-      setCompanionConnected(false);
-      setBannerError(
-        "Companion offline at http://127.0.0.1:41935. Run `node tools/flux-companion/server.mjs` locally or use Binary USB flashing."
-      );
-    }
-  }
-
-  // Poll compiler/upload job status + auto-resume Serial Monitor after upload
-  useEffect(() => {
-    if (!jobId || !isJobBusy) return;
-    const timer = window.setInterval(async () => {
-      try {
-        const res = await companionFetch(`/api/jobs/${jobId}`);
-        const json = await res.json();
-        if (!res.ok || !json.success || !json.data) {
-          setJobStatus("failed");
-          setJobProgress(100);
-          const errMsg = json.error || `Build job polling failed (HTTP ${res.status}).`;
-          setBannerError(errMsg);
-          setCompilerLogs((prev) => [...prev, `[ERROR] ${errMsg}`]);
-          return;
-        }
-        const nextStatus = json.data.status as
-          | "compiling"
-          | "uploading"
-          | "succeeded"
-          | "failed"
-          | "cancelled";
-        setJobStatus(nextStatus);
-        setJobProgress(json.data.progress ?? 0);
-        setCompilerLogs(Array.isArray(json.data.logs) ? json.data.logs : []);
-        if (nextStatus === "failed" && json.data.error) {
-          setBannerError(json.data.error);
-        }
-        if (
-          nextStatus === "succeeded" &&
-          json.data.resumeSerial?.port &&
-          json.data.mode === "upload"
-        ) {
-          const { port, baudRate: rb } = json.data.resumeSerial as {
-            port: string;
-            baudRate: number;
-          };
-          const openRes = await companionFetch("/api/serial/open", {
-            method: "POST",
-            body: JSON.stringify({ port, baudRate: rb || baudRate }),
-          });
-          if (openRes.ok) {
-            setSerialRunning(true);
-            setBottomTab("serial");
-          }
-        }
-      } catch {
-        setCompanionConnected(false);
-        setJobStatus("failed");
-        setJobProgress(100);
-        setBannerError("Lost connection to local FLUX Companion while checking build status.");
-      }
-    }, 600);
-    return () => window.clearInterval(timer);
-  }, [baudRate, companionFetch, isJobBusy, jobId]);
-
-  // Poll Serial Monitor logs
-  useEffect(() => {
-    if (!serialRunning || !companionConnected) return;
-    const timer = window.setInterval(async () => {
-      try {
-        const res = await companionFetch("/api/serial/logs");
-        const json = await res.json();
-        if (res.ok && json.success && json.data) {
-          setSerialLines(Array.isArray(json.data.lines) ? json.data.lines : []);
-          if (!json.data.running) {
-            setSerialRunning(false);
-            if (json.data.error) setBannerError(json.data.error);
-          }
-        }
-      } catch {
-        setSerialRunning(false);
-      }
-    }, 650);
-    return () => window.clearInterval(timer);
-  }, [companionConnected, companionFetch, serialRunning]);
-
   function commitFilesChange(nextFiles: SketchFileEntry[]) {
     setUndoStack((u) => [...u.slice(-24), files]);
     setRedoStack([]);
     setFiles(nextFiles);
     setDirty(true);
+    setCompiledArtifact(null);
   }
 
   function handleUndo() {
@@ -440,165 +262,241 @@ export function FirmwareStudioWorkspace({
     setDirty(true);
   }
 
-  async function runBuild(mode: "compile" | "upload") {
-    if (isJobBusy) return;
-    setBannerError(null);
-    setBannerOk(null);
-    if (!companionConnected) {
-      setCompanionModalOpen(true);
-      setBannerError("Pair local FLUX Companion first to verify or upload.");
+  async function runCloudCompile() {
+    if (isBusy) return;
+    if (quota && !quota.available) {
+      setBannerError(CLOUD_BUILD_LIMIT_REACHED_MESSAGE);
+      setBinaryFallbackOpen(true);
       return;
     }
-    if (mode === "upload") {
-      if (!selectedPort) {
-        setBannerError("Select an ESP32 COM port first.");
-        return;
-      }
-      if (!confirmOverwrite) {
-        setUploadConfirmOpen(true);
-        return;
-      }
-      setSerialRunning(false);
-      setUploadConfirmOpen(false);
-    }
 
-    const initialLogs = [
-      ...(mode === "upload" && selectedDevice?.hardware_type === "virtual_simulator"
-        ? [
-            "[WARN] Selected FLUX device is a Virtual Simulator. Physical ESP32 upload requires provisioning an ESP32 hardware device for live MQTT telemetry.",
-          ]
-        : []),
-      mode === "upload"
-        ? `[BUILD] Starting verify + upload for ${boardFqbn} on ${selectedPort}...`
-        : `[BUILD] Starting verify compile for ${boardFqbn}...`,
-    ];
+    setBannerError(null);
+    setBannerOk(null);
     setBottomTab("output");
-    setJobStatus("compiling");
-    setJobProgress(8);
-    setCompilerLogs(initialLogs);
+    setBuildStatus("compiling");
+    setBuildProgress(12);
+    setCompiledArtifact(null);
+    setCompilerLogs(["[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
+
+    const ctrl = new AbortController();
+    compileAbortRef.current = ctrl;
 
     try {
-      const res = await companionFetch(mode === "upload" ? "/api/upload" : "/api/compile", {
+      const res = await fetch(`/api/v1/projects/${projectId}/firmware/compile`, {
         method: "POST",
-        body: JSON.stringify({
-          fqbn: boardFqbn,
-          port: selectedPort,
-          confirmOverwrite: mode === "upload" ? true : undefined,
-          files,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ boardFqbn, files }),
+        signal: ctrl.signal,
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        const msg = json.error || `Failed to start ${mode} (HTTP ${res.status}).`;
-        setJobStatus("failed");
-        setJobProgress(100);
+
+      if (!res.ok) {
+        const json = await res.json().catch(() => null);
+        const msg =
+          res.status === 429
+            ? CLOUD_BUILD_LIMIT_REACHED_MESSAGE
+            : json?.error?.message || `Cloud compilation failed (HTTP ${res.status}).`;
+        setBuildStatus("failed");
+        setBuildProgress(100);
         setBannerError(msg);
         setCompilerLogs((prev) => [...prev, `[ERROR] ${msg}`]);
+        if (res.status === 429) {
+          setBinaryFallbackOpen(true);
+          void loadQuota();
+        }
         return;
       }
-      setJobId(json.data.jobId);
-      setJobStatus(
-        (json.data.status as "compiling" | "uploading" | undefined) ?? "compiling"
+
+      if (!res.body) {
+        throw new Error("Compiler response stream unavailable.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+
+        for (const raw of lines) {
+          if (!raw.trim()) continue;
+          let evt: Record<string, unknown>;
+          try {
+            evt = JSON.parse(raw) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+
+          if (evt.type === "log" && typeof evt.line === "string") {
+            setCompilerLogs((prev) => [...prev.slice(-400), evt.line as string]);
+            setBuildProgress((p) => (p < 88 ? p + 3 : p));
+          } else if (evt.type === "result") {
+            if (evt.success === true && evt.artifact && evt.metrics) {
+              const art = evt.artifact as {
+                snapshotId: string;
+                segments: CompiledFlashSegment[];
+              };
+              const metrics = evt.metrics as {
+                wallMs: number;
+                activeCpuMs: number;
+                totalBinaryBytes: number;
+              };
+              setCompiledArtifact({
+                snapshotId: art.snapshotId,
+                segments: art.segments,
+                totalBinaryBytes: metrics.totalBinaryBytes,
+                wallMs: metrics.wallMs,
+                activeCpuMs: metrics.activeCpuMs,
+              });
+              setBuildStatus("succeeded");
+              setBuildProgress(100);
+              setBannerOk(
+                `Compiled cleanly in ${(metrics.wallMs / 1000).toFixed(1)}s. Click Flash USB to write this binary to your ESP32.`
+              );
+            } else {
+              const errText =
+                typeof evt.error === "string" ? evt.error : "Compilation failed.";
+              setBuildStatus(evt.status === "cancelled" ? "cancelled" : "failed");
+              setBuildProgress(100);
+              setBannerError(errText);
+              setCompilerLogs((prev) => [...prev, `[ERROR] ${errText}`]);
+            }
+          }
+        }
+      }
+      void loadQuota();
+    } catch (err) {
+      if (ctrl.signal.aborted) {
+        setBuildStatus("cancelled");
+        setCompilerLogs((prev) => [...prev, "[FLUX Cloud] Build cancelled."]);
+      } else {
+        const msg = err instanceof Error ? err.message : "Cloud compile request failed.";
+        setBuildStatus("failed");
+        setBuildProgress(100);
+        setBannerError(msg);
+        setCompilerLogs((prev) => [...prev, `[ERROR] ${msg}`]);
+      }
+    } finally {
+      compileAbortRef.current = null;
+    }
+  }
+
+  function cancelCloudCompile() {
+    compileAbortRef.current?.abort();
+  }
+
+  async function flashCompiledViaWebSerial() {
+    if (!compiledArtifact || isBusy) return;
+    setFlashConfirmOpen(false);
+    setBannerError(null);
+    setBannerOk(null);
+    setBottomTab("output");
+    setBuildStatus("flashing");
+    setBuildProgress(5);
+
+    if (serialRunning && serialHandleRef.current) {
+      await serialHandleRef.current.close().catch(() => {});
+      serialHandleRef.current = null;
+      setSerialRunning(false);
+    }
+
+    try {
+      setCompilerLogs((prev) => [
+        ...prev,
+        "[USB Flash] Requesting Web Serial access to ESP32-WROOM...",
+      ]);
+      const segments = compiledArtifact.segments.map((s) => ({
+        name: s.name,
+        address: s.address,
+        bytes: base64ToUint8Array(s.dataBase64),
+        expectedSha256: s.sha256,
+      }));
+      const res = await flashEsp32SegmentsViaWebSerial({
+        segments,
+        flashMode: "dio",
+        flashFreq: "80m",
+        flashSize: "4MB",
+        callbacks: {
+          onLog: (line) => setCompilerLogs((prev) => [...prev.slice(-400), line]),
+          onProgress: setBuildProgress,
+        },
+      });
+      setBuildStatus("succeeded");
+      setBuildProgress(100);
+      setBannerOk(
+        `Flashed ${(res.totalBytes / 1024).toFixed(0)} KB to ${res.chipName}. Open Serial Monitor or Quick Setup USB Provisioning next.`
       );
-      setJobProgress(12);
-    } catch {
-      const msg =
-        "Local companion request failed. Check that server.mjs is running on 127.0.0.1:41935.";
-      setJobStatus("failed");
-      setJobProgress(100);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "USB flashing failed.";
+      setBuildStatus("failed");
+      setBuildProgress(100);
       setBannerError(msg);
       setCompilerLogs((prev) => [...prev, `[ERROR] ${msg}`]);
     }
   }
 
-  async function cancelBuild() {
-    if (!jobId) return;
-    await companionFetch(`/api/jobs/${jobId}/cancel`, { method: "POST" }).catch(() => {});
-    setJobStatus("cancelled");
-  }
-
   async function toggleSerialMonitor() {
     setBannerError(null);
-    if (!companionConnected) {
-      setCompanionModalOpen(true);
-      setBannerError("Pair local FLUX Companion first.");
-      return;
-    }
-    if (serialRunning) {
-      await companionFetch("/api/serial/close", { method: "POST" }).catch(() => {});
+    if (serialRunning && serialHandleRef.current) {
+      await serialHandleRef.current.close().catch(() => {});
+      serialHandleRef.current = null;
       setSerialRunning(false);
       return;
     }
-    if (!selectedPort) {
-      setBannerError("Select a serial port before opening Serial Monitor.");
+    if (!webSerialReady) {
+      setBannerError("Serial Monitor requires Web Serial (desktop Chrome or Edge).");
       return;
     }
     setBottomTab("serial");
-    const res = await companionFetch("/api/serial/open", {
-      method: "POST",
-      body: JSON.stringify({ port: selectedPort, baudRate }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setBannerError(json.error || "Could not open serial port.");
-      return;
-    }
-    setSerialRunning(true);
-  }
-
-  async function clearSerialMonitor() {
-    setSerialLines([]);
-    if (companionConnected) {
-      await companionFetch("/api/serial/clear", { method: "POST" }).catch(() => {});
+    try {
+      const handle = await openWebSerialMonitor({
+        baudRate,
+        onLine: (line) => setSerialLines((prev) => [...prev.slice(-300), line]),
+        onError: (msg) => setBannerError(msg),
+        onClose: () => {
+          serialHandleRef.current = null;
+          setSerialRunning(false);
+        },
+      });
+      serialHandleRef.current = handle;
+      setSerialRunning(true);
+    } catch (err) {
+      setSerialRunning(false);
+      setBannerError(
+        err instanceof Error ? err.message : "Could not open USB serial port."
+      );
     }
   }
 
   async function sendSerialLine(e: React.FormEvent) {
     e.preventDefault();
-    if (!serialTx.trim() || !serialRunning) return;
-    await companionFetch("/api/serial/send", {
-      method: "POST",
-      body: JSON.stringify({ message: serialTx }),
-    });
+    if (!serialTx.trim() || !serialHandleRef.current) return;
+    const text = serialTx.trim();
     setSerialTx("");
+    try {
+      await serialHandleRef.current.sendLine(text);
+    } catch {
+      setBannerError("Failed to write to serial port.");
+    }
   }
 
-  function loadExample(id: string) {
-    const ex = examples.find((e) => e.id === id);
-    if (!ex) return;
-    setActiveSketchId("");
-    setSketchName(ex.label);
-    commitFilesChange(ex.files.map((f) => ({ ...f })));
-    setActiveFileIdx(0);
-    setDirty(false);
-    setBannerOk(`Loaded ${ex.label}.`);
-  }
-
-  function loadSavedSketch(sketchId: string) {
-    const found = sketches.find((s) => s.id === sketchId);
-    if (!found) return;
-    setActiveSketchId(found.id);
-    setSketchName(found.name);
-    commitFilesChange(found.files.length > 0 ? found.files.map((f) => ({ ...f })) : defaultEx.files);
-    if (found.device_id) setSelectedDeviceId(found.device_id);
-    setActiveFileIdx(0);
-    setDirty(false);
-  }
-
-  async function saveSketch(asNew = false) {
+  async function saveSketch() {
     setSavingSketch(true);
     setBannerError(null);
-    setBannerOk(null);
     try {
-      const useUpdate = Boolean(activeSketchId) && !asNew;
-      const url = useUpdate
+      const url = activeSketchId
         ? `/api/v1/projects/${projectId}/sketches/${activeSketchId}`
         : `/api/v1/projects/${projectId}/sketches`;
+      const method = activeSketchId ? "PATCH" : "POST";
       const res = await fetch(url, {
-        method: useUpdate ? "PATCH" : "POST",
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: sketchName,
+          name: sketchName.trim() || "ESP32 Sketch",
           deviceId: selectedDeviceId || null,
           boardFqbn,
           files,
@@ -606,18 +504,21 @@ export function FirmwareStudioWorkspace({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setBannerError(json.error?.message || "Failed to save sketch.");
+        setBannerError(json.error?.message || "Could not save sketch.");
         return;
       }
       const saved = json.data as FirmwareSketchRow;
       setActiveSketchId(saved.id);
-      setSketches((prev) =>
-        useUpdate ? prev.map((s) => (s.id === saved.id ? saved : s)) : [saved, ...prev]
-      );
+      setSketches((prev) => {
+        const idx = prev.findIndex((s) => s.id === saved.id);
+        return idx >= 0
+          ? prev.map((s) => (s.id === saved.id ? saved : s))
+          : [saved, ...prev];
+      });
       setDirty(false);
-      setBannerOk("Sketch saved.");
+      setBannerOk(`Saved "${saved.name}".`);
     } catch {
-      setBannerError("Network error saving sketch.");
+      setBannerError("Network error while saving sketch.");
     } finally {
       setSavingSketch(false);
     }
@@ -635,33 +536,72 @@ export function FirmwareStudioWorkspace({
     }
   }
 
+  function loadExample(exampleId: string) {
+    const ex = examples.find((e) => e.id === exampleId);
+    if (!ex) return;
+    setActiveSketchId("");
+    setSketchName(ex.label);
+    setFiles(ex.files);
+    setActiveFileIdx(0);
+    setUndoStack([]);
+    setRedoStack([]);
+    setDirty(false);
+    setCompiledArtifact(null);
+    setBannerOk(`Loaded example "${ex.label}".`);
+  }
+
+  function loadSavedSketch(sketchId: string) {
+    const found = sketches.find((s) => s.id === sketchId);
+    if (!found) return;
+    setActiveSketchId(found.id);
+    setSketchName(found.name);
+    setFiles(found.files);
+    setActiveFileIdx(0);
+    setUndoStack([]);
+    setRedoStack([]);
+    setDirty(false);
+    setCompiledArtifact(null);
+  }
+
   function exportActiveFile() {
-    if (!activeFile) return;
-    const blob = new Blob([activeFile.content], { type: "text/plain;charset=utf-8" });
-    const href = URL.createObjectURL(blob);
+    const blob = new Blob([activeFile?.content ?? ""], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = href;
-    a.download = activeFile.name;
+    a.href = url;
+    a.download = activeFile?.name ?? "flux_sketch.ino";
     a.click();
-    URL.revokeObjectURL(href);
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadCompiledAppBinary() {
+    const appSeg = compiledArtifact?.segments.find((s) => s.address === 0x10000);
+    if (!appSeg) return;
+    const bytes = base64ToUint8Array(appSeg.dataBase64);
+    const buf = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(buf).set(bytes);
+    const blob = new Blob([buf], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${sketchName.replace(/[^a-zA-Z0-9_-]/g, "_") || "flux_sketch"}.ino.bin`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!/\.(ino|h|hpp|cpp|c)$/i.test(file.name)) {
-      setBannerError("Import only .ino, .h, .hpp, .cpp, or .c files.");
+      setBannerError("Only .ino, .h, .hpp, .cpp, or .c files can be imported.");
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      const content = typeof reader.result === "string" ? reader.result : "";
-      const existingIdx = files.findIndex(
-        (f) => f.name.toLowerCase() === file.name.toLowerCase()
-      );
-      if (existingIdx >= 0) {
-        commitFilesChange(files.map((f, i) => (i === existingIdx ? { ...f, content } : f)));
-        setActiveFileIdx(existingIdx);
+      const content = String(reader.result ?? "");
+      const idx = files.findIndex((f) => f.name.toLowerCase() === file.name.toLowerCase());
+      if (idx >= 0) {
+        commitFilesChange(files.map((f, i) => (i === idx ? { ...f, content } : f)));
+        setActiveFileIdx(idx);
       } else {
         commitFilesChange([...files, { name: file.name, content }]);
         setActiveFileIdx(files.length);
@@ -687,41 +627,50 @@ export function FirmwareStudioWorkspace({
       commitFilesChange([...files, { name: "secrets.h", content: tpl }]);
       setActiveFileIdx(files.length);
     }
-    setBannerOk("Updated secrets.h template for target device.");
+    setBannerOk("Updated secrets.h placeholder template for local export.");
   }
 
+  const cloudCompileBlocked = Boolean(quota && !quota.available);
+
   return (
-    <div className="space-y-3">
-      {/* Compact IDE Mode Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-4">
+      {/* Top Mode & Target Device Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <Button
             type="button"
             size="sm"
-            variant={studioMode === "ide" ? "primary" : "secondary"}
-            onClick={() => setStudioMode("ide")}
-          >
-            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Sketch Studio
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={studioMode === "webflash" ? "primary" : "secondary"}
-            onClick={() => setStudioMode("webflash")}
+            variant={studioTab === "quick" ? "primary" : "secondary"}
+            onClick={() => setStudioTab("quick")}
           >
             <Usb className="h-3.5 w-3.5" aria-hidden="true" />
-            Binary USB Flash (.bin)
+            Quick Setup
           </Button>
           <Button
             type="button"
             size="sm"
-            variant={studioMode === "arduino_ide" ? "primary" : "secondary"}
-            onClick={() => setStudioMode("arduino_ide")}
+            variant={studioTab === "code" ? "primary" : "secondary"}
+            onClick={() => setStudioTab("code")}
+          >
+            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Code Studio
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={studioTab === "arduino_ide" ? "primary" : "secondary"}
+            onClick={() => setStudioTab("arduino_ide")}
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Arduino IDE Guide
+            Arduino IDE Export
           </Button>
+          <Link
+            href={`/app/projects/${projectId}/hardware${selectedDeviceId ? `?deviceId=${selectedDeviceId}` : ""}`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
+            Hardware Builder
+          </Link>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -732,7 +681,7 @@ export function FirmwareStudioWorkspace({
             id="fw-device-select"
             value={selectedDeviceId}
             onChange={(e) => setSelectedDeviceId(e.target.value)}
-            className="h-8 rounded-md border border-border bg-surface px-2 text-xs text-foreground"
+            className="h-8 rounded-md border border-border bg-surface px-2.5 text-xs text-foreground"
           >
             <option value="">Unassigned</option>
             {devices.map((d) => (
@@ -743,6 +692,29 @@ export function FirmwareStudioWorkspace({
           </select>
         </div>
       </div>
+
+      {selectedDevice?.hardware_type === "virtual_simulator" && (
+        <div role="status" className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            <strong>Virtual simulator selected:</strong> {selectedDevice.name} runs virtually without ESP32 firmware. Select or register a physical ESP32 device before flashing.
+          </span>
+        </div>
+      )}
+
+      {cloudCompileBlocked && studioTab === "code" && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">
+          <span>{CLOUD_BUILD_LIMIT_REACHED_MESSAGE}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setBinaryFallbackOpen(true)}
+          >
+            Flash Precompiled .bin
+          </Button>
+        </div>
+      )}
 
       {bannerError && (
         <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -761,46 +733,93 @@ export function FirmwareStudioWorkspace({
         </div>
       )}
 
-      {selectedDevice?.hardware_type === "virtual_simulator" && (
-        <div role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-          <strong>Virtual device selected:</strong> {selectedDevice.name} runs inside FLUX without
-          physical ESP32 firmware. Select or register a physical ESP32 device before provisioning
-          and flashing hardware.
+      {/* QUICK SETUP WORKFLOW */}
+      {studioTab === "quick" && (
+        <div className="space-y-4">
+          {deviceMappings.length > 0 ? (
+            <div className="rounded-lg border border-border bg-surface p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Assigned GPIO Wiring Guide ({selectedDevice?.name})
+                </h2>
+                <Link
+                  href={`/app/projects/${projectId}/hardware?deviceId=${selectedDeviceId}`}
+                  className="text-xs font-medium text-brand hover:underline"
+                >
+                  Edit pin map
+                </Link>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                {deviceMappings.map((m) => (
+                  <div key={m.id} className="rounded border border-border bg-background p-2.5">
+                    <p className="font-medium text-foreground">{m.display_name}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-secondary">
+                      {(Array.isArray(m.pins) && m.pins.length > 0
+                        ? m.pins
+                        : [m.gpio_pin ?? 2]
+                      )
+                        .map((p) => `GPIO ${p}`)
+                        .join(", ")}
+                      {" · "}
+                      {m.channel_key}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 text-xs">
+              <div>
+                <p className="font-medium text-foreground">Need custom GPIO pins or multiple relays?</p>
+                <p className="text-secondary">
+                  Configure relays, LEDs, and sensors visually first, or use the ready-made universal firmware below.
+                </p>
+              </div>
+              <Link
+                href={`/app/projects/${projectId}/hardware${selectedDeviceId ? `?deviceId=${selectedDeviceId}` : ""}`}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                Open Hardware Builder
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+
+          <WebFlashPanel
+            deviceId={selectedDevice?.id}
+            brokerHost={brokerHost}
+            brokerPort={brokerPort}
+            mqttUsername={selectedDevice?.mqtt_username}
+            onFallbackToArduinoIde={() => setStudioTab("arduino_ide")}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-xs">
+            <span className="text-secondary">
+              Once Wi-Fi and MQTTS connect over USB, open your project dashboards or device page to verify live telemetry.
+            </span>
+            <Link
+              href={`/app/projects/${projectId}/dashboards`}
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              Open Dashboards
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       )}
 
-      {companionConnected &&
-        companionStatus &&
-        (!companionStatus.esp32CoreInstalled || companionStatus.libraries?.FluxClient === false) && (
-          <div role="status" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
-            {!companionStatus.esp32CoreInstalled
-              ? "ESP32 board core (esp32:esp32) not found in Arduino CLI. Run: arduino-cli core install esp32:esp32"
-              : "FluxClient library was not detected in your Arduino libraries folder. Install FluxClient 0.1.0 before compiling FLUX sketches."}
-          </div>
-        )}
-
-      {studioMode === "webflash" && (
-        <WebFlashPanel
-          deviceId={selectedDevice?.id}
-          brokerHost={brokerHost}
-          brokerPort={brokerPort}
-          mqttUsername={selectedDevice?.mqtt_username}
-          onFallbackToArduinoIde={() => setStudioMode("arduino_ide")}
-        />
-      )}
-
-      {studioMode === "arduino_ide" && (
+      {/* ARDUINO IDE FALLBACK */}
+      {studioTab === "arduino_ide" && (
         <div className="rounded-lg border border-border bg-surface p-5 space-y-3 text-xs text-secondary">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold text-foreground">
-              Arduino IDE + FluxClient 0.1.0
-            </h2>
-            <Badge variant="warning">Library Manager: Pending Indexing</Badge>
-          </div>
+          <h2 className="font-display text-base font-semibold text-foreground">
+            Arduino IDE + FluxClient 0.1.0
+          </h2>
           <p>
-            Install <strong>PubSubClient 2.8+</strong> and <strong>ArduinoJson 7.x</strong> in Library
-            Manager, then add <code className="font-mono text-foreground">FluxClient-0.1.0.zip</code>{" "}
-            via <strong>Sketch &rarr; Include Library &rarr; Add .ZIP Library...</strong>.
+            Export your sketch from Code Studio along with <code className="font-mono text-foreground">secrets.h</code>. Install{" "}
+            <strong className="text-foreground">PubSubClient 2.8+</strong> and{" "}
+            <strong className="text-foreground">ArduinoJson 7.x</strong> in Arduino IDE Library Manager, then add{" "}
+            <code className="font-mono text-foreground">FluxClient-0.1.0.zip</code> via{" "}
+            <strong className="text-foreground">Sketch &rarr; Include Library &rarr; Add .ZIP Library</strong>.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <a
@@ -820,9 +839,10 @@ export function FirmwareStudioWorkspace({
         </div>
       )}
 
-      {studioMode === "ide" && (
+      {/* CODE STUDIO (COMPANION-FREE CLOUD IDE) */}
+      {studioTab === "code" && (
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
-          {/* IDE Top Toolbar */}
+          {/* Compact Top Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-elevated/40 px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -857,36 +877,14 @@ export function FirmwareStudioWorkspace({
                 <option value="esp32:esp32:esp32">ESP32-WROOM (esp32:esp32:esp32)</option>
               </select>
 
-              <div className="flex items-center gap-1">
-                <select
-                  aria-label="Select serial port"
-                  value={selectedPort}
-                  onChange={(e) => setSelectedPort(e.target.value)}
-                  className="h-8 max-w-[230px] rounded border border-border bg-background px-2 font-mono text-xs text-foreground"
+              {quota && (
+                <span
+                  className="hidden lg:inline font-mono text-[11px] text-muted"
+                  title="Cloud compile daily and monthly usage"
                 >
-                  {ports.length === 0 ? (
-                    <option value="">
-                      {companionConnected ? "No COM port found" : "Pair companion for ports"}
-                    </option>
-                  ) : (
-                    ports.map((p) => (
-                      <option key={p.address} value={p.address}>
-                        {formatPortOptionLabel(p)}
-                      </option>
-                    ))
-                  )}
-                </select>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={!companionConnected || isJobBusy}
-                  onClick={() => void refreshPorts(false)}
-                  aria-label="Refresh COM ports"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+                  Cloud builds: {quota.userTodayCount}/{quota.userDailyLimit} today
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -894,62 +892,70 @@ export function FirmwareStudioWorkspace({
                 type="button"
                 size="sm"
                 variant="secondary"
-                disabled={isJobBusy}
-                onClick={() => void runBuild("compile")}
+                disabled={isBusy || cloudCompileBlocked}
+                onClick={() => void runCloudCompile()}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                {jobStatus === "compiling" ? "Compiling..." : "Verify"}
+                {buildStatus === "compiling" ? "Compiling..." : "Compile"}
               </Button>
 
-              <Button
-                type="button"
-                size="sm"
-                disabled={isJobBusy}
-                onClick={() => {
-                  if (!companionConnected) {
-                    setCompanionModalOpen(true);
-                    return;
-                  }
-                  if (!confirmOverwrite) {
-                    setUploadConfirmOpen(true);
-                    return;
-                  }
-                  void runBuild("upload");
-                }}
-              >
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                {jobStatus === "uploading" ? "Uploading..." : "Upload"}
-              </Button>
-
-              {isJobBusy && (
-                <Button type="button" size="sm" variant="destructive" onClick={() => void cancelBuild()}>
+              {buildStatus === "compiling" && (
+                <Button type="button" size="sm" variant="destructive" onClick={cancelCloudCompile}>
                   <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                  Stop
+                  Cancel
                 </Button>
               )}
 
               <Button
                 type="button"
                 size="sm"
-                variant={companionConnected ? "secondary" : "outline"}
-                onClick={() => setCompanionModalOpen(true)}
+                disabled={isBusy || (!compiledArtifact && !cloudCompileBlocked)}
+                title={
+                  compiledArtifact
+                    ? "Flash compiled ESP32 binary via Web Serial"
+                    : "Compile first or click Flash .bin for precompiled firmware"
+                }
+                onClick={() => {
+                  if (!compiledArtifact) {
+                    setBinaryFallbackOpen(true);
+                    return;
+                  }
+                  setFlashConfirmOpen(true);
+                }}
               >
-                <Plug
-                  className={cn("h-3.5 w-3.5", companionConnected ? "text-success" : "text-warning")}
-                  aria-hidden="true"
-                />
-                {companionConnected ? "Companion Ready" : "Connect Companion"}
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                {buildStatus === "flashing" ? "Flashing..." : "Flash USB"}
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setBinaryFallbackOpen(true)}
+              >
+                Flash .bin
               </Button>
             </div>
           </div>
 
-          {portDiag?.issue && companionConnected && (
-            <div className="border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-[11px] text-warning">
-              {portDiag.issue.message}
-            </div>
-          )}
+          {/* Security reminder on custom sketches */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-3 py-1.5 text-[11px] text-secondary">
+            <span>
+              Cloud builds run in an offline, isolated sandbox. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
+            </span>
+            {compiledArtifact && (
+              <button
+                type="button"
+                onClick={downloadCompiledAppBinary}
+                className="inline-flex items-center gap-1 font-mono text-brand hover:underline"
+              >
+                <Download className="h-3 w-3" aria-hidden="true" />
+                Download .bin
+              </button>
+            )}
+          </div>
 
-          {/* Middle IDE Workbench: Collapsible Explorer + Code Editor */}
+          {/* Middle IDE Workbench: Explorer + Editor */}
           <div className="flex flex-col md:flex-row min-h-[380px]">
             {explorerOpen && (
               <aside className="w-full shrink-0 border-b border-border bg-background/60 p-3 space-y-4 md:w-56 md:border-b-0 md:border-r text-xs">
@@ -961,7 +967,7 @@ export function FirmwareStudioWorkspace({
                     <div className="flex gap-1">
                       <button
                         type="button"
-                        onClick={() => void saveSketch(false)}
+                        onClick={() => void saveSketch()}
                         disabled={savingSketch}
                         aria-label="Save sketch"
                         className="rounded p-1 text-secondary hover:bg-elevated hover:text-foreground"
@@ -1050,7 +1056,7 @@ export function FirmwareStudioWorkspace({
                     onClick={syncSecretsTemplate}
                     className="mt-1 w-full rounded border border-border px-2 py-1 text-left text-[11px] text-secondary hover:bg-elevated hover:text-foreground"
                   >
-                    Insert device secrets.h
+                    Insert secrets.h template
                   </button>
                 </div>
 
@@ -1110,7 +1116,6 @@ export function FirmwareStudioWorkspace({
 
             {/* Editor Pane */}
             <div className="flex min-w-0 flex-1 flex-col">
-              {/* Editor Tab Strip */}
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-elevated/20 px-2.5 py-1.5">
                 <div className="flex flex-wrap items-center gap-1">
                   {files.map((f, idx) => (
@@ -1164,7 +1169,7 @@ export function FirmwareStudioWorkspace({
                     size="sm"
                     variant="secondary"
                     disabled={savingSketch}
-                    onClick={() => void saveSketch(false)}
+                    onClick={() => void saveSketch()}
                   >
                     <Save className="h-3.5 w-3.5" />
                     Save
@@ -1172,7 +1177,6 @@ export function FirmwareStudioWorkspace({
                 </div>
               </div>
 
-              {/* Line-numbered Code Surface */}
               <div className="flex flex-1 overflow-auto bg-background font-mono text-xs max-h-[420px]">
                 <div
                   aria-hidden="true"
@@ -1206,7 +1210,7 @@ export function FirmwareStudioWorkspace({
             </div>
           </div>
 
-          {/* Bottom Resizable Dock: Output + Serial Monitor */}
+          {/* Bottom Resizable Panel: Output + Serial Monitor */}
           <div className="border-t border-border bg-background">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-elevated/30 px-3 py-1.5">
               <div className="flex items-center gap-1.5">
@@ -1220,27 +1224,27 @@ export function FirmwareStudioWorkspace({
                       : "text-secondary hover:text-foreground"
                   )}
                 >
-                  Compiler Output
-                  {jobStatus !== "idle" && (
+                  Output
+                  {buildStatus !== "idle" && (
                     <Badge
                       variant={
-                        jobStatus === "succeeded"
+                        buildStatus === "succeeded"
                           ? "success"
-                          : jobStatus === "failed"
+                          : buildStatus === "failed"
                             ? "destructive"
-                            : jobStatus === "cancelled"
+                            : buildStatus === "cancelled"
                               ? "warning"
                               : "brand"
                       }
                       className="text-[10px]"
                     >
-                      {jobStatus === "compiling"
+                      {buildStatus === "compiling"
                         ? "Compiling"
-                        : jobStatus === "uploading"
-                          ? "Uploading"
-                          : jobStatus === "succeeded"
-                            ? "Success"
-                            : jobStatus === "failed"
+                        : buildStatus === "flashing"
+                          ? "Flashing"
+                          : buildStatus === "succeeded"
+                            ? "Ready"
+                            : buildStatus === "failed"
                               ? "Failed"
                               : "Cancelled"}
                     </Badge>
@@ -1285,7 +1289,7 @@ export function FirmwareStudioWorkspace({
                       className="h-7 text-[11px]"
                     >
                       <Play className="h-3 w-3" />
-                      {serialRunning ? "Disconnect" : "Connect"}
+                      {serialRunning ? "Disconnect" : "Connect USB"}
                     </Button>
                     <label className="inline-flex items-center gap-1 text-[11px] text-secondary">
                       <input
@@ -1299,7 +1303,7 @@ export function FirmwareStudioWorkspace({
                       type="button"
                       size="sm"
                       variant="ghost"
-                      onClick={() => void clearSerialMonitor()}
+                      onClick={() => setSerialLines([])}
                       className="h-7 text-[11px]"
                     >
                       Clear
@@ -1324,25 +1328,44 @@ export function FirmwareStudioWorkspace({
               </div>
             </div>
 
-            {isJobBusy && bottomTab === "output" && (
+            {isBusy && bottomTab === "output" && (
               <div className="h-1 w-full overflow-hidden bg-elevated">
                 <div
                   className="h-full bg-brand transition-[width] duration-200"
-                  style={{ width: `${jobProgress}%` }}
+                  style={{ width: `${buildProgress}%` }}
                 />
               </div>
             )}
 
             {bottomTab === "output" ? (
-              <pre
-                ref={outputRef}
-                style={{ height: `${bottomHeight}px` }}
-                className="overflow-auto p-3 font-mono text-[11px] leading-relaxed text-secondary"
-              >
-                {compilerLogs.length > 0
-                  ? compilerLogs.join("\n")
-                  : "Pair local FLUX Companion, select a board and COM port, then click Verify or Upload."}
-              </pre>
+              <div style={{ height: `${bottomHeight}px` }} className="overflow-auto p-3 font-mono text-[11px] leading-relaxed text-secondary">
+                {compilerLogs.length > 0 ? (
+                  <pre ref={outputRef} className="whitespace-pre-wrap break-words">
+                    {compilerLogs.join("\n")}
+                  </pre>
+                ) : (
+                  <p>
+                    Click <strong>Compile</strong> to build your ESP32 sketch in the cloud sandbox, then <strong>Flash USB</strong> to write it directly over Web Serial.
+                  </p>
+                )}
+
+                {compiledArtifact && (
+                  <div className="mt-3 rounded border border-border bg-surface p-2.5 text-[11px]">
+                    <div className="mb-1.5 flex items-center gap-1.5 font-sans text-xs font-medium text-foreground">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                      Compiled Flash Segments ({(compiledArtifact.totalBinaryBytes / 1024).toFixed(0)} KB total)
+                    </div>
+                    <div className="grid gap-1 sm:grid-cols-2">
+                      {compiledArtifact.segments.map((seg) => (
+                        <div key={seg.addressHex} className="text-muted">
+                          <span className="text-foreground">{seg.addressHex}</span> · {seg.name} (
+                          {(seg.bytes / 1024).toFixed(1)} KB) · sha256:{seg.sha256.slice(0, 10)}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div>
                 <pre
@@ -1352,7 +1375,9 @@ export function FirmwareStudioWorkspace({
                 >
                   {serialLines.length > 0
                     ? serialLines.join("\n")
-                    : "Serial monitor disconnected. Select your ESP32 COM port and click Connect."}
+                    : webSerialReady
+                      ? "Serial Monitor disconnected. Click Connect USB and authorize your ESP32 COM port."
+                      : "Web Serial is unavailable in this browser. Open FLUX in desktop Chrome or Edge for browser USB Serial Monitor."}
                 </pre>
                 <form
                   onSubmit={sendSerialLine}
@@ -1361,7 +1386,7 @@ export function FirmwareStudioWorkspace({
                   <Input
                     value={serialTx}
                     onChange={(e) => setSerialTx(e.target.value)}
-                    placeholder="Send line to device..."
+                    placeholder="Send line to ESP32..."
                     disabled={!serialRunning}
                     className="h-7 font-mono text-xs"
                   />
@@ -1375,128 +1400,67 @@ export function FirmwareStudioWorkspace({
         </div>
       )}
 
-      {/* Companion Setup & Pairing Dialog */}
-      {companionModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Connect Local FLUX Companion">
+      {/* Explicit Flash Confirmation Modal */}
+      {flashConfirmOpen && compiledArtifact && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm USB Flash Overwrite"
+        >
           <div className="w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-xl space-y-4 text-xs">
+            <h3 className="font-display text-base font-semibold text-foreground">
+              Confirm ESP32 Flash Overwrite
+            </h3>
+            <p className="text-secondary">
+              This will write <strong className="text-foreground">{compiledArtifact.segments.length} compiled flash regions</strong> (
+              <code className="font-mono text-foreground">{(compiledArtifact.totalBinaryBytes / 1024).toFixed(0)} KB</code>) to your connected ESP32-WROOM over USB Serial. Any active Serial Monitor connection will disconnect cleanly first.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="secondary" onClick={() => setFlashConfirmOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" size="sm" onClick={() => void flashCompiledViaWebSerial()}>
+                Authorize USB &amp; Flash
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fallback Compiled Binary Flash Modal (always works even when cloud quota hit) */}
+      {binaryFallbackOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Flash Precompiled Binary"
+        >
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-surface p-5 shadow-xl space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Settings2 className="h-4 w-4 text-brand" />
-                <h3 className="font-display text-base font-semibold text-foreground">
-                  Local FLUX Companion
-                </h3>
-              </div>
+              <h3 className="font-display text-base font-semibold text-foreground">
+                Flash Precompiled Firmware (.bin)
+              </h3>
               <button
                 type="button"
-                onClick={() => setCompanionModalOpen(false)}
-                aria-label="Close companion setup"
+                onClick={() => setBinaryFallbackOpen(false)}
+                aria-label="Close binary flasher"
                 className="text-secondary hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-
-            <p className="text-secondary">
-              Runs Arduino CLI on your computer (`127.0.0.1` loopback only). No sketch code ever
-              compiles on FLUX cloud servers.
-            </p>
-
-            <div className="rounded border border-border bg-background p-2.5 font-mono text-[11px] text-foreground">
-              node tools/flux-companion/server.mjs
-            </div>
-
-            <form onSubmit={connectCompanion} className="space-y-3">
-              <div>
-                <label htmlFor="dlg-comp-url" className="mb-1 block font-medium text-secondary">
-                  Companion Address
-                </label>
-                <Input
-                  id="dlg-comp-url"
-                  value={companionUrl}
-                  onChange={(e) => setCompanionUrl(e.target.value)}
-                  className="h-8 font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label htmlFor="dlg-comp-token" className="mb-1 block font-medium text-secondary">
-                  Pairing Token (from terminal)
-                </label>
-                <Input
-                  id="dlg-comp-token"
-                  type="password"
-                  value={companionToken}
-                  onChange={(e) => setCompanionToken(e.target.value)}
-                  placeholder="Paste terminal pairing token"
-                  autoComplete="off"
-                  className="h-8 font-mono text-xs"
-                />
-              </div>
-
-              {companionStatus && (
-                <div className="space-y-1 rounded border border-border bg-background p-2.5 text-[11px]">
-                  <div className="flex justify-between">
-                    <span>Arduino CLI</span>
-                    <Badge variant={companionStatus.cliFound ? "success" : "destructive"}>
-                      {companionStatus.cliFound ? "Ready" : "Missing"}
-                    </Badge>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>ESP32 Core</span>
-                    <Badge variant={companionStatus.esp32CoreInstalled ? "success" : "warning"}>
-                      {companionStatus.esp32CoreInstalled ? "Installed" : "Missing"}
-                    </Badge>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <Button type="button" size="sm" variant="ghost" onClick={() => setCompanionModalOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm">
-                  Connect &amp; Detect Ports
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Explicit Upload Overwrite Confirmation Dialog */}
-      {uploadConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Confirm firmware upload">
-          <div className="w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-xl space-y-4 text-xs">
-            <h3 className="font-display text-base font-semibold text-foreground">
-              Confirm Firmware Upload
-            </h3>
-            <p className="text-secondary">
-              This will compile <strong className="text-foreground">{sketchName}</strong> and
-              overwrite existing firmware on <strong className="font-mono text-foreground">{selectedPort || "selected port"}</strong>.
-              Any active Serial Monitor session on that port will pause during flashing and reconnect automatically afterward.
-            </p>
-            <label className="flex items-start gap-2 rounded border border-border bg-background p-2.5">
-              <input
-                type="checkbox"
-                checked={confirmOverwrite}
-                onChange={(e) => setConfirmOverwrite(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>I confirm flashing will overwrite existing ESP32-WROOM firmware.</span>
-            </label>
-            <div className="flex justify-end gap-2">
-              <Button type="button" size="sm" variant="ghost" onClick={() => setUploadConfirmOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={!confirmOverwrite || !selectedPort}
-                onClick={() => void runBuild("upload")}
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Compile &amp; Upload
-              </Button>
-            </div>
+            <WebFlashPanel
+              mode="flash_only"
+              deviceId={selectedDevice?.id}
+              brokerHost={brokerHost}
+              brokerPort={brokerPort}
+              mqttUsername={selectedDevice?.mqtt_username}
+              onFallbackToArduinoIde={() => {
+                setBinaryFallbackOpen(false);
+                setStudioTab("arduino_ide");
+              }}
+            />
           </div>
         </div>
       )}

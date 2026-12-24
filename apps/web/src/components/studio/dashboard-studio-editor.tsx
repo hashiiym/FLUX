@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import {
   BETA_MAX_WIDGETS_PER_DASHBOARD,
   WIDGET_CATEGORIES,
+  WIDGET_ICON_OPTIONS,
   WIDGET_LABELS,
   validateWidgetCompatibility,
 } from "@/lib/phase04-validation";
@@ -557,26 +558,55 @@ export function DashboardStudioEditor({
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label htmlFor="w-span" className="block text-xs font-medium text-secondary">
-                    Column span (desktop 4-col grid)
-                  </label>
-                  <select
-                    id="w-span"
-                    value={selectedWidget.layout.w}
-                    onChange={(e) =>
-                      updateSelected((curr) => ({
-                        ...curr,
-                        layout: { ...curr.layout, w: Number(e.target.value) },
-                      }))
-                    }
-                    className="h-9 w-full rounded-md border border-border bg-background px-3 text-sm text-foreground"
-                  >
-                    <option value={1}>1 column (Compact)</option>
-                    <option value={2}>2 columns (Half width)</option>
-                    <option value={3}>3 columns (Wide)</option>
-                    <option value={4}>4 columns (Full row)</option>
-                  </select>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="w-span" className="block text-xs font-medium text-secondary">
+                      Width (4-col grid)
+                    </label>
+                    <select
+                      id="w-span"
+                      value={selectedWidget.layout.w}
+                      onChange={(e) =>
+                        updateSelected((curr) => ({
+                          ...curr,
+                          layout: { ...curr.layout, w: Number(e.target.value) },
+                        }))
+                      }
+                      className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-sm text-foreground"
+                    >
+                      <option value={1}>1 col (Compact)</option>
+                      <option value={2}>2 cols (Wide)</option>
+                      <option value={3}>3 cols (Large)</option>
+                      <option value={4}>4 cols (Full row)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="w-icon" className="block text-xs font-medium text-secondary">
+                      Icon
+                    </label>
+                    <select
+                      id="w-icon"
+                      value={
+                        typeof selectedWidget.config.icon === "string"
+                          ? selectedWidget.config.icon
+                          : "default"
+                      }
+                      onChange={(e) =>
+                        updateSelected((curr) => ({
+                          ...curr,
+                          config: { ...curr.config, icon: e.target.value },
+                        }))
+                      }
+                      className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-sm capitalize text-foreground"
+                    >
+                      {WIDGET_ICON_OPTIONS.map((ic) => (
+                        <option key={ic} value={ic}>
+                          {ic === "default" ? "Auto" : ic}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="space-y-1">

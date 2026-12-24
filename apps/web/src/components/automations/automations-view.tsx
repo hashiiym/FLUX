@@ -425,17 +425,23 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             <Zap className="h-5 w-5 text-brand" aria-hidden="true" />
             <h2 className="font-display text-xl font-bold tracking-tight">
               Automations &amp; Alerts
             </h2>
-            <Badge variant={realtimeStatus === "connected" ? "success" : "default"}>
-              {realtimeStatus === "connected" ? "Live Alerts" : "Polling"}
-            </Badge>
+            <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  realtimeStatus === "connected" ? "bg-success" : "bg-muted"
+                )}
+              />
+              {realtimeStatus === "connected" ? "Realtime active" : "Polling"}
+            </span>
           </div>
           <p className="mt-1 text-sm text-secondary">
-            Threshold triggers, offline alerts, actuator schedules, and system health diagnostics.
+            Threshold rules, offline alerts, scheduled actions, and system health.
           </p>
         </div>
 

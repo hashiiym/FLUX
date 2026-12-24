@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Sliders,
   Terminal,
   X,
   Zap,
@@ -26,7 +27,6 @@ import { logoutAction } from "@/app/actions/auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AlertBellMenu } from "@/components/workspace/alert-bell-menu";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 export interface SidebarProjectSummary {
@@ -129,6 +129,7 @@ export function WorkspaceShell({
       urlSubpath &&
       [
         "/devices",
+        "/hardware",
         "/datastreams",
         "/dashboards",
         "/automations",
@@ -157,6 +158,7 @@ export function WorkspaceShell({
     ? [
         { href: baseProj, label: "Overview", icon: LayoutDashboard, exact: true },
         { href: `${baseProj}/devices`, label: "Devices", icon: Cpu, exact: false },
+        { href: `${baseProj}/hardware`, label: "Hardware", icon: Sliders, exact: false },
         { href: `${baseProj}/datastreams`, label: "Datastreams", icon: GitBranch, exact: false },
         { href: `${baseProj}/dashboards`, label: "Dashboards", icon: LayoutGrid, exact: false },
         { href: `${baseProj}/automations`, label: "Automations", icon: Zap, exact: false },
@@ -379,9 +381,8 @@ export function WorkspaceShell({
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2 min-w-0">
-              <Badge variant="brand">FLUX</Badge>
-              <span className="hidden truncate font-mono text-xs text-secondary sm:inline">
-                {activeProject ? activeProject.name : "IoT Workspace"}
+              <span className="truncate text-sm font-medium text-foreground">
+                {activeProject ? activeProject.name : "Workspace"}
               </span>
             </div>
           </div>

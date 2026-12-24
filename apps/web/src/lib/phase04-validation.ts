@@ -95,7 +95,23 @@ export const widgetOptionSchema = z.object({
   value: z.union([z.string().max(64), z.number().finite(), z.boolean()]),
 });
 
+export const WIDGET_ICON_OPTIONS = [
+  "default",
+  "lightbulb",
+  "fan",
+  "lamp",
+  "power",
+  "thermometer",
+  "droplets",
+  "gauge",
+  "palette",
+  "cpu",
+  "zap",
+  "activity",
+] as const;
+
 export const widgetConfigSchema = z.object({
+  icon: z.enum(WIDGET_ICON_OPTIONS).optional(),
   unit: z.string().trim().max(24).optional(),
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),

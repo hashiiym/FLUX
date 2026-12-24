@@ -51,6 +51,25 @@ export type AutomationOperator = "gt" | "gte" | "lt" | "lte" | "eq";
 export type AlertSeverity = "info" | "warn" | "critical";
 
 export type OnboardingLifecycleStatus = "not_started" | "in_progress" | "skipped" | "completed";
+export type CloudBuildStatus =
+  | "queued"
+  | "compiling"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "quota_blocked";
+export type HardwareComponentType =
+  | "relay"
+  | "led"
+  | "pwm_dimmer"
+  | "rgb_led"
+  | "dht11"
+  | "dht22"
+  | "ultrasonic"
+  | "button_input"
+  | "analog_sensor";
+export type HardwareInitialState = "off" | "on" | "restore_safe";
+export type HardwareFailsafeMode = "safe_off" | "hold_last" | "low";
 
 export interface SketchFileEntry {
   name: string;
@@ -871,6 +890,108 @@ export interface Database {
         };
         Relationships: [];
       };
+      cloud_build_jobs: {
+        Row: {
+          id: string;
+          project_id: string;
+          user_id: string;
+          board_fqbn: "esp32:esp32:esp32";
+          status: CloudBuildStatus;
+          sandbox_id: string | null;
+          snapshot_id: string | null;
+          wall_ms: number;
+          active_cpu_ms: number;
+          memory_mb: number;
+          egress_bytes: number;
+          binary_bytes: number;
+          error_message: string | null;
+          created_at: string;
+          completed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          user_id: string;
+          board_fqbn?: "esp32:esp32:esp32";
+          status?: CloudBuildStatus;
+          sandbox_id?: string | null;
+          snapshot_id?: string | null;
+          wall_ms?: number;
+          active_cpu_ms?: number;
+          memory_mb?: number;
+          egress_bytes?: number;
+          binary_bytes?: number;
+          error_message?: string | null;
+          created_at?: string;
+          completed_at?: string | null;
+        };
+        Update: {
+          status?: CloudBuildStatus;
+          sandbox_id?: string | null;
+          snapshot_id?: string | null;
+          wall_ms?: number;
+          active_cpu_ms?: number;
+          memory_mb?: number;
+          egress_bytes?: number;
+          binary_bytes?: number;
+          error_message?: string | null;
+          completed_at?: string | null;
+        };
+        Relationships: [];
+      };
+      device_hardware_mappings: {
+        Row: {
+          id: string;
+          project_id: string;
+          device_id: string;
+          datastream_id: string | null;
+          component_type: HardwareComponentType;
+          display_name: string;
+          channel_key: string;
+          gpio_pin: number | null;
+          pins: number[];
+          direction: DatastreamDirection;
+          data_type: DatastreamDataType;
+          active_low: boolean;
+          initial_state: HardwareInitialState;
+          failsafe_mode: HardwareFailsafeMode;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          device_id: string;
+          datastream_id?: string | null;
+          component_type: HardwareComponentType;
+          display_name: string;
+          channel_key: string;
+          gpio_pin?: number | null;
+          pins?: number[];
+          direction: DatastreamDirection;
+          data_type: DatastreamDataType;
+          active_low?: boolean;
+          initial_state?: HardwareInitialState;
+          failsafe_mode?: HardwareFailsafeMode;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          datastream_id?: string | null;
+          component_type?: HardwareComponentType;
+          display_name?: string;
+          channel_key?: string;
+          gpio_pin?: number | null;
+          pins?: number[];
+          direction?: DatastreamDirection;
+          data_type?: DatastreamDataType;
+          active_low?: boolean;
+          initial_state?: HardwareInitialState;
+          failsafe_mode?: HardwareFailsafeMode;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -925,6 +1046,32 @@ export interface Database {
         };
         Returns: Json;
       };
+      get_cloud_build_quota_status: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      reserve_cloud_build_job: {
+        Args: {
+          p_project_id: string;
+          p_board_fqbn?: string;
+        };
+        Returns: Json;
+      };
+      complete_cloud_build_job: {
+        Args: {
+          p_job_id: string;
+          p_status: string;
+          p_sandbox_id?: string | null;
+          p_snapshot_id?: string | null;
+          p_wall_ms?: number;
+          p_active_cpu_ms?: number;
+          p_memory_mb?: number;
+          p_egress_bytes?: number;
+          p_binary_bytes?: number;
+          p_error_message?: string | null;
+        };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -950,3 +1097,5 @@ export type FirmwareSketchRow = Database["public"]["Tables"]["firmware_sketches"
 export type DeviceTemplateRow = Database["public"]["Tables"]["device_templates"]["Row"];
 export type AutomationExecutionRow = Database["public"]["Tables"]["automation_executions"]["Row"];
 export type NotificationPreferencesRow = Database["public"]["Tables"]["notification_preferences"]["Row"];
+export type CloudBuildJobRow = Database["public"]["Tables"]["cloud_build_jobs"]["Row"];
+export type DeviceHardwareMappingRow = Database["public"]["Tables"]["device_hardware_mappings"]["Row"];
