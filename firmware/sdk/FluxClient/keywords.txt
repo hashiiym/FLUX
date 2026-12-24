@@ -1,0 +1,15 @@
+FluxClient	KEYWORD1
+FluxConfig	KEYWORD1
+FluxCommandCallback	KEYWORD1
+begin	KEYWORD2
+loop	KEYWORD2
+setPublishInterval	KEYWORD2
+publishIntervalMs	KEYWORD2
+publishBatch	KEYWORD2
+publishSingle	KEYWORD2
+onCommand	KEYWORD2
+log	KEYWORD2
+isConnected	KEYWORD2
+isTimeSynced	KEYWORD2
+shouldPublishNow	KEYWORD2
+markPublishedNow	KEYWORD2
