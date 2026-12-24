@@ -53,8 +53,11 @@ This guide covers local development, Supabase database setup, invite-only Auth c
    cp tools/supabase-verify/.env.example tools/supabase-verify/.env
    node --env-file=tools/supabase-verify/.env tools/supabase-verify/verify-rls.mjs
 
-   # Phase 02 two-user device/datastream/ingestion/Realtime check:
-   node --env-file=tools/.env tools/supabase-verify/verify-phase02.mjs
+   # Phase 03 two-user command dispatch, EMQX REST, ACK & Realtime check:
+   node --env-file=tools/.env tools/supabase-verify/verify-phase03.mjs
+
+   # Phase 04 cross-project widget binding, Studio save & isolation check:
+   node --env-file=tools/.env tools/supabase-verify/verify-phase04.mjs
    ```
 
 ---
