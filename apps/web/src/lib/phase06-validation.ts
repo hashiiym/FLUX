@@ -251,7 +251,7 @@ export function computeProjectInsights(params: {
   if (ackSuccessRatePercent !== null && totalRecentCommands >= 3 && ackSuccessRatePercent < 80) {
     insights.push({
       level: "warn",
-      title: `Command ACK rate degraded (${ackSuccessRatePercent}%)`,
+      title: `Command success degraded (${ackSuccessRatePercent}%)`,
       detail: "Recent remote commands experienced timeouts or failures. Check MQTT keepalive and command expiry TTL.",
     });
   }
@@ -259,7 +259,7 @@ export function computeProjectInsights(params: {
   if (insights.length === 0) {
     insights.push({
       level: "info",
-      title: "Project automations & quotas healthy",
+      title: "System healthy",
       detail: `Zero-cost telemetry pipelines, ${params.ruleCount} rule(s), and ${params.scheduleCount} schedule(s) are operating cleanly within free-tier bounds.`,
     });
   }

@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { TelemetryExplorerView } from "@/components/studio/telemetry-explorer-view";
 import { queryProjectTelemetryExplorer } from "@/lib/explorer-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
@@ -49,8 +48,6 @@ export default async function ProjectTelemetryPage({ params }: ProjectTelemetryP
           {projectRes.data.name}
         </h1>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <TelemetryExplorerView initialData={explorerRes.data} />
     </div>

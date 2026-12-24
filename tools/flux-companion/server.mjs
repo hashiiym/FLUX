@@ -9,10 +9,12 @@ import {
   APPROVED_FQBNS,
   buildCompileArgs,
   buildUploadArgs,
+  classifyCompanionError,
   detectArduinoCliPath,
   isAllowedOrigin,
   isLoopbackAddress,
   maskCompanionSecrets,
+  mergeAndRankSerialPorts,
   validateCompilePayload,
   validateSerialPort,
   validateUploadPayload,
@@ -37,6 +39,7 @@ let activeSerial = {
   running: false,
   lines: [],
   error: null,
+  errorCode: null,
 };
 
 function sendJson(res, status, body, origin) {
@@ -46,6 +49,7 @@ function sendJson(res, status, body, origin) {
   };
   if (origin && isAllowedOrigin(origin, EXTRA_ORIGINS)) {
     headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Private-Network"] = "true";
     headers["Vary"] = "Origin";
   }
   res.writeHead(status, headers);
@@ -88,14 +92,23 @@ function getToolingStatus() {
       timeout: 8000,
     });
     const coresJson = JSON.parse(coreOut);
-    const coreList = Array.isArray(coresJson.platforms) ? coresJson.platforms : Array.isArray(coresJson) ? coresJson : [];
+    const coreList = Array.isArray(coresJson.platforms)
+      ? coresJson.platforms
+      : Array.isArray(coresJson)
+        ? coresJson
+        : [];
     const esp32Core = coreList.some((c) => c?.id === "esp32:esp32" || c?.ID === "esp32:esp32");
     const libsJson = JSON.parse(libOut);
-    const libList = Array.isArray(libsJson.installed_libraries) ? libsJson.installed_libraries : Array.isArray(libsJson) ? libsJson : [];
+    const libList = Array.isArray(libsJson.installed_libraries)
+      ? libsJson.installed_libraries
+      : Array.isArray(libsJson)
+        ? libsJson
+        : [];
     const libNames = new Set(libList.map((l) => l?.library?.name || l?.Name).filter(Boolean));
 
     return {
       cliFound: true,
+      cliPath: ARDUINO_CLI,
       cliVersion: versionOut.trim().split(/\r?\n/)[0],
       approvedBoards: APPROVED_FQBNS,
       esp32CoreInstalled: esp32Core,
@@ -106,129 +119,216 @@ function getToolingStatus() {
       },
     };
   } catch (err) {
+    const classified = classifyCompanionError(err instanceof Error ? err.message : "");
     return {
       cliFound: false,
+      cliPath: ARDUINO_CLI,
       cliVersion: null,
       approvedBoards: APPROVED_FQBNS,
       esp32CoreInstalled: false,
       libraries: { FluxClient: false, PubSubClient: false, ArduinoJson: false },
-      error: err instanceof Error ? err.message : "arduino-cli unavailable.",
+      errorCode: classified.code,
+      error: classified.message,
     };
   }
 }
 
-function listSerialPorts() {
-  const portsMap = new Map();
+function listSerialPortsWithDiagnostics() {
+  let cliDetected = [];
+  let cliBoardListOk = false;
+  const netPorts = [];
+  let pnpDevices = [];
+
   try {
     const raw = execFileSync(ARDUINO_CLI, ["board", "list", "--format", "json"], {
       encoding: "utf8",
       timeout: 8000,
     });
     const parsed = JSON.parse(raw);
-    const detected = Array.isArray(parsed.detected_ports) ? parsed.detected_ports : Array.isArray(parsed) ? parsed : [];
-    for (const item of detected) {
-      const addr = item?.port?.address;
-      if (!addr) continue;
-      const matching = Array.isArray(item.matching_boards)
-        ? item.matching_boards.map((b) => b.name).filter(Boolean)
+    cliDetected = Array.isArray(parsed.detected_ports)
+      ? parsed.detected_ports
+      : Array.isArray(parsed)
+        ? parsed
         : [];
-      portsMap.set(addr, {
-        address: addr,
-        label: item?.port?.protocol_label || "Serial",
-        boards: matching,
-      });
-    }
+    cliBoardListOk = true;
   } catch {
-    // Fallback to Windows .NET SerialPort enumeration
+    // Fallback to Windows enumerators below
   }
 
   if (process.platform === "win32") {
     try {
-      const out = execFileSync(
-        "powershell.exe",
-        ["-NoProfile", "-Command", "[System.IO.Ports.SerialPort]::GetPortNames()"],
-        { encoding: "utf8", timeout: 4000 }
-      );
-      for (const line of out.split(/\r?\n/)) {
-        const p = line.trim();
-        if (p && !portsMap.has(p)) {
-          portsMap.set(p, { address: p, label: "Windows COM Port", boards: [] });
-        }
-      }
+      const psCmd = [
+        "$n = [System.IO.Ports.SerialPort]::GetPortNames()",
+        "$p = Get-CimInstance Win32_PnPEntity -Filter \"Caption LIKE '%(COM%'\" | Select-Object Name, DeviceID",
+        "[pscustomobject]@{ net = @($n); pnp = @($p) } | ConvertTo-Json -Compress -Depth 3",
+      ].join("; ");
+      const out = execFileSync("powershell.exe", ["-NoProfile", "-Command", psCmd], {
+        encoding: "utf8",
+        timeout: 6000,
+      });
+      const parsed = JSON.parse(out);
+      if (Array.isArray(parsed.net)) netPorts.push(...parsed.net);
+      else if (typeof parsed.net === "string") netPorts.push(parsed.net);
+      if (Array.isArray(parsed.pnp)) pnpDevices = parsed.pnp;
+      else if (parsed.pnp && typeof parsed.pnp === "object") pnpDevices = [parsed.pnp];
     } catch {
-      // Ignore fallback failures
+      // Ignore WMI/PowerShell fallback failures
     }
   }
 
-  return Array.from(portsMap.values()).sort((a, b) => a.address.localeCompare(b.address));
+  const ports = mergeAndRankSerialPorts({ cliDetected, netPorts, pnpDevices });
+  const usbCount = ports.filter((p) => p.isUsb && !p.isBluetooth).length;
+  const bluetoothCount = ports.filter((p) => p.isBluetooth).length;
+
+  let diagnostic = null;
+  if (ports.length === 0) {
+    diagnostic = {
+      code: "NO_PORT_DETECTED",
+      message: "No serial ports detected. Check USB data cable, board power LED, and CP210x/CH340 driver.",
+    };
+  } else if (usbCount === 0 && bluetoothCount > 0) {
+    diagnostic = {
+      code: "USB_DRIVER_MISSING",
+      message:
+        "Only Bluetooth serial links detected (no USB-UART adapter). Connect ESP32 via a data USB cable or install CP210x/CH340 drivers.",
+    };
+  }
+
+  return {
+    ports,
+    diagnostics: {
+      cliBoardListOk,
+      totalPorts: ports.length,
+      usbAdapterCount: usbCount,
+      bluetoothPortCount: bluetoothCount,
+      issue: diagnostic,
+    },
+  };
 }
 
 function stopSerialMonitor() {
-  if (activeSerial.proc) {
+  return new Promise((resolve) => {
+    if (!activeSerial.proc) {
+      activeSerial.running = false;
+      activeSerial.port = null;
+      resolve();
+      return;
+    }
+    const proc = activeSerial.proc;
     try {
-      activeSerial.proc.kill();
+      proc.stdin.write("__FLUX_CLOSE__\n");
     } catch {
       // Ignore
     }
-  }
-  activeSerial = {
-    proc: null,
-    port: null,
-    baudRate: activeSerial.baudRate || 115200,
-    running: false,
-    lines: activeSerial.lines || [],
-    error: null,
-  };
+    const forceKill = setTimeout(() => {
+      try {
+        proc.kill();
+      } catch {
+        // Ignore
+      }
+      activeSerial.proc = null;
+      activeSerial.running = false;
+      activeSerial.port = null;
+      resolve();
+    }, 350);
+    proc.once("close", () => {
+      clearTimeout(forceKill);
+      activeSerial.proc = null;
+      activeSerial.running = false;
+      activeSerial.port = null;
+      setTimeout(resolve, 150);
+    });
+  });
 }
 
 function startSerialMonitor(port, baudRate) {
-  stopSerialMonitor();
-  if (process.platform !== "win32") {
+  return new Promise(async (resolve) => {
+    await stopSerialMonitor();
+    if (process.platform !== "win32") {
+      activeSerial = {
+        proc: null,
+        port,
+        baudRate,
+        running: false,
+        lines: [],
+        errorCode: "UNSUPPORTED_OS",
+        error:
+          "Serial Monitor in local companion currently supports Windows COM ports; use Browser USB fallback.",
+      };
+      resolve({ ok: false, status: 400, error: activeSerial.error, code: activeSerial.errorCode });
+      return;
+    }
+
+    const psScript = [
+      `$ErrorActionPreference = 'Stop'`,
+      `$sp = New-Object System.IO.Ports.SerialPort '${port}', ${baudRate}, 'None', 8, 'One'`,
+      `$sp.ReadTimeout = 250`,
+      `$sp.DtrEnable = $false`,
+      `$sp.RtsEnable = $false`,
+      `$sp.Open()`,
+      `[Console]::Out.WriteLine('[FLUX-SERIAL] Connected ${port} @ ${baudRate} baud')`,
+      `[Console]::Out.Flush()`,
+      `try { while ($sp.IsOpen) { try { $line = $sp.ReadLine(); if ($line) { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } } catch [TimeoutException] {} if ([Console]::In.Peek() -ge 0) { $tx = [Console]::In.ReadLine(); if ($tx -eq '__FLUX_CLOSE__') { break }; $sp.WriteLine($tx) } } } finally { if ($sp.IsOpen) { $sp.Close() } }`,
+    ].join("; ");
+
+    const proc = spawn("powershell.exe", ["-NoProfile", "-Command", psScript], { shell: false });
     activeSerial = {
-      proc: null,
+      proc,
       port,
       baudRate,
-      running: false,
+      running: true,
       lines: [],
-      error: "Serial Monitor in local companion currently supports Windows COM ports; use Browser USB WebSerial fallback.",
+      error: null,
+      errorCode: null,
     };
-    return;
-  }
 
-  const psScript = [
-    `$sp = New-Object System.IO.Ports.SerialPort '${port}', ${baudRate}, 'None', 8, 'One'`,
-    `$sp.ReadTimeout = 300`,
-    `$sp.Open()`,
-    `[Console]::Out.WriteLine('[FLUX-SERIAL] Opened ${port} @ ${baudRate} baud')`,
-    `try { while ($sp.IsOpen) { try { $line = $sp.ReadLine(); if ($line) { [Console]::Out.WriteLine($line) } } catch [TimeoutException] {} if ([Console]::In.Peek() -ge 0) { $tx = [Console]::In.ReadLine(); if ($tx -eq '__FLUX_CLOSE__') { break }; $sp.WriteLine($tx) } } } finally { if ($sp.IsOpen) { $sp.Close() } }`,
-  ].join("; ");
+    let settled = false;
+    let firstStderr = "";
 
-  const proc = spawn("powershell.exe", ["-NoProfile", "-Command", psScript], { shell: false });
-  activeSerial = {
-    proc,
-    port,
-    baudRate,
-    running: true,
-    lines: [],
-    error: null,
-  };
+    const settle = (resObj) => {
+      if (settled) return;
+      settled = true;
+      resolve(resObj);
+    };
 
-  const appendLines = (chunk) => {
-    for (const line of chunk.toString("utf8").split(/\r?\n/)) {
-      const clean = maskCompanionSecrets(line.replace(/\r/g, ""));
-      if (!clean) continue;
+    const pushLine = (raw) => {
+      const clean = maskCompanionSecrets(raw.replace(/\r/g, ""));
+      if (!clean) return;
       activeSerial.lines.push(`[${new Date().toISOString().slice(11, 19)}] ${clean}`);
-      if (activeSerial.lines.length > 300) {
-        activeSerial.lines = activeSerial.lines.slice(-300);
-      }
-    }
-  };
+      if (activeSerial.lines.length > 400) activeSerial.lines = activeSerial.lines.slice(-400);
+    };
 
-  proc.stdout.on("data", appendLines);
-  proc.stderr.on("data", appendLines);
-  proc.on("close", () => {
-    activeSerial.running = false;
-    activeSerial.proc = null;
+    proc.stdout.on("data", (chunk) => {
+      const text = chunk.toString("utf8");
+      for (const line of text.split(/\r?\n/)) {
+        if (!line) continue;
+        pushLine(line);
+        if (line.includes("[FLUX-SERIAL] Connected")) {
+          settle({ ok: true });
+        }
+      }
+    });
+
+    proc.stderr.on("data", (chunk) => {
+      const text = chunk.toString("utf8");
+      firstStderr += text;
+      for (const line of text.split(/\r?\n/)) {
+        if (line.trim()) pushLine(`[ERROR] ${line}`);
+      }
+    });
+
+    proc.on("close", () => {
+      activeSerial.running = false;
+      activeSerial.proc = null;
+      if (!settled) {
+        const classified = classifyCompanionError(firstStderr);
+        activeSerial.error = classified.message;
+        activeSerial.errorCode = classified.code;
+        settle({ ok: false, status: 409, error: classified.message, code: classified.code });
+      }
+    });
+
+    setTimeout(() => settle({ ok: true }), 1800);
   });
 }
 
@@ -255,7 +355,7 @@ function createTempSketchWorkspace(files) {
   return { root, sketchDir, outDir };
 }
 
-function startBuildJob({ mode, fqbn, files, port }) {
+async function startBuildJob({ mode, fqbn, files, port }) {
   const jobId = crypto.randomUUID();
   let workspace;
   try {
@@ -268,15 +368,18 @@ function startBuildJob({ mode, fqbn, files, port }) {
       progress: 100,
       logs: [err instanceof Error ? err.message : "Failed to initialize build workspace."],
       exitCode: 1,
+      errorCode: "WORKSPACE_ERROR",
+      resumeSerial: null,
       proc: null,
-      workspace: null,
     };
     jobs.set(jobId, failedJob);
     return failedJob;
   }
 
-  if (mode === "upload") {
-    stopSerialMonitor();
+  let resumeSerial = null;
+  if (mode === "upload" && activeSerial.running && activeSerial.port === port) {
+    resumeSerial = { port: activeSerial.port, baudRate: activeSerial.baudRate };
+    await stopSerialMonitor();
   }
 
   const job = {
@@ -286,10 +389,12 @@ function startBuildJob({ mode, fqbn, files, port }) {
     progress: 10,
     logs: [
       `[FLUX Companion] Starting ${mode} for ${fqbn}${port ? ` on ${port}` : ""}...`,
+      ...(resumeSerial ? [`[FLUX Companion] Released Serial Monitor on ${port} for upload.`] : []),
     ],
     exitCode: null,
+    errorCode: null,
+    resumeSerial,
     proc: null,
-    workspace,
   };
   jobs.set(jobId, job);
 
@@ -318,7 +423,9 @@ function startBuildJob({ mode, fqbn, files, port }) {
     proc.stdout.on("data", pushOutput);
     proc.stderr.on("data", pushOutput);
     proc.on("error", (err) => {
-      job.logs.push(`[ERROR] ${err.message}`);
+      const classified = classifyCompanionError(err.message);
+      job.logs.push(`[ERROR] ${classified.message}`);
+      job.errorCode = classified.code;
       job.status = "failed";
       job.exitCode = 1;
       job.progress = 100;
@@ -334,9 +441,17 @@ function startBuildJob({ mode, fqbn, files, port }) {
       }
       if (code === 0 && nextOnZero) {
         job.progress = 65;
-        job.logs.push(`[FLUX Companion] Compilation passed. Flashing ${port}...`);
+        job.logs.push(`[FLUX Companion] Compilation passed. Uploading to ${port}...`);
         nextOnZero();
         return;
+      }
+      if (code !== 0) {
+        const combined = job.logs.slice(-10).join("\n");
+        const classified = classifyCompanionError(combined);
+        job.errorCode = classified.code;
+        if (classified.code !== "COMPANION_ERROR") {
+          job.logs.push(`[HINT] ${classified.message}`);
+        }
       }
       job.status = code === 0 ? "succeeded" : "failed";
       job.exitCode = code ?? 1;
@@ -377,6 +492,7 @@ const server = http.createServer(async (req, res) => {
       "Access-Control-Allow-Origin": origin || "http://localhost:3000",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Flux-Companion-Token",
+      "Access-Control-Allow-Private-Network": "true",
       "Access-Control-Max-Age": "600",
       Vary: "Origin",
     });
@@ -389,7 +505,7 @@ const server = http.createServer(async (req, res) => {
     sendJson(
       res,
       200,
-      { ok: true, service: "flux-companion", version: "0.9.0", requiresPairing: true },
+      { ok: true, service: "flux-companion", version: "0.9.1", requiresPairing: true },
       origin
     );
     return;
@@ -409,7 +525,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === "GET" && url.pathname === "/api/ports") {
-    sendJson(res, 200, { success: true, data: listSerialPorts() }, origin);
+    const result = listSerialPortsWithDiagnostics();
+    sendJson(res, 200, { success: true, data: result.ports, diagnostics: result.diagnostics }, origin);
     return;
   }
 
@@ -421,10 +538,15 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { success: false, error: valid.message }, origin);
         return;
       }
-      const job = startBuildJob({ mode: "compile", fqbn: valid.fqbn, files: valid.files });
+      const job = await startBuildJob({ mode: "compile", fqbn: valid.fqbn, files: valid.files });
       sendJson(res, 202, { success: true, data: { jobId: job.id } }, origin);
     } catch (err) {
-      sendJson(res, 400, { success: false, error: err instanceof Error ? err.message : "Bad request." }, origin);
+      sendJson(
+        res,
+        400,
+        { success: false, error: err instanceof Error ? err.message : "Bad request." },
+        origin
+      );
     }
     return;
   }
@@ -437,7 +559,7 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { success: false, error: valid.message }, origin);
         return;
       }
-      const job = startBuildJob({
+      const job = await startBuildJob({
         mode: "upload",
         fqbn: valid.fqbn,
         files: valid.files,
@@ -445,7 +567,12 @@ const server = http.createServer(async (req, res) => {
       });
       sendJson(res, 202, { success: true, data: { jobId: job.id } }, origin);
     } catch (err) {
-      sendJson(res, 400, { success: false, error: err instanceof Error ? err.message : "Bad request." }, origin);
+      sendJson(
+        res,
+        400,
+        { success: false, error: err instanceof Error ? err.message : "Bad request." },
+        origin
+      );
     }
     return;
   }
@@ -468,6 +595,8 @@ const server = http.createServer(async (req, res) => {
           status: job.status,
           progress: job.progress,
           exitCode: job.exitCode,
+          errorCode: job.errorCode,
+          resumeSerial: job.resumeSerial,
           logs: job.logs,
         },
       },
@@ -509,10 +638,29 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { success: false, error: "Unsupported baud rate." }, origin);
         return;
       }
-      startSerialMonitor(port, baud);
-      sendJson(res, 200, { success: true, data: { port, baudRate: baud, running: activeSerial.running } }, origin);
+      const openRes = await startSerialMonitor(port, baud);
+      if (!openRes.ok) {
+        sendJson(
+          res,
+          openRes.status || 409,
+          { success: false, code: openRes.code, error: openRes.error },
+          origin
+        );
+        return;
+      }
+      sendJson(
+        res,
+        200,
+        { success: true, data: { port, baudRate: baud, running: activeSerial.running } },
+        origin
+      );
     } catch (err) {
-      sendJson(res, 400, { success: false, error: err instanceof Error ? err.message : "Bad request." }, origin);
+      sendJson(
+        res,
+        400,
+        { success: false, error: err instanceof Error ? err.message : "Bad request." },
+        origin
+      );
     }
     return;
   }
@@ -527,6 +675,7 @@ const server = http.createServer(async (req, res) => {
           running: activeSerial.running,
           port: activeSerial.port,
           baudRate: activeSerial.baudRate,
+          errorCode: activeSerial.errorCode,
           error: activeSerial.error,
           lines: activeSerial.lines,
         },
@@ -547,13 +696,24 @@ const server = http.createServer(async (req, res) => {
       activeSerial.proc.stdin.write(`${message}\n`);
       sendJson(res, 200, { success: true }, origin);
     } catch (err) {
-      sendJson(res, 400, { success: false, error: err instanceof Error ? err.message : "Bad request." }, origin);
+      sendJson(
+        res,
+        400,
+        { success: false, error: err instanceof Error ? err.message : "Bad request." },
+        origin
+      );
     }
     return;
   }
 
   if (req.method === "POST" && url.pathname === "/api/serial/close") {
-    stopSerialMonitor();
+    await stopSerialMonitor();
+    sendJson(res, 200, { success: true }, origin);
+    return;
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/serial/clear") {
+    activeSerial.lines = [];
     sendJson(res, 200, { success: true }, origin);
     return;
   }
@@ -562,8 +722,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`\nFLUX Local Companion listening on http://${HOST}:${PORT}`);
+  console.log(`\nFLUX Local Companion v0.9.1 listening on http://${HOST}:${PORT}`);
   console.log(`Arduino CLI: ${ARDUINO_CLI}`);
   console.log(`Pairing Token (paste into FLUX Firmware Studio): ${SESSION_TOKEN}`);
-  console.log(`Security: Loopback-only, origin-checked, token-required, ESP32-WROOM allowlisted.\n`);
+  console.log(`Security: Loopback-only, PNA + Origin-checked, token-required, ESP32-WROOM allowlisted.\n`);
 });

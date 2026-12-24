@@ -131,6 +131,6 @@ describe("Phase 06 automation rules, schedules & deterministic insights", () => 
     expect(insights.ackSuccessRatePercent).toBe(33);
     expect(insights.insights.some((i) => i.title.includes("quota at 85%"))).toBe(true);
     expect(insights.insights.some((i) => i.level === "critical")).toBe(true);
-    expect(insights.insights.some((i) => i.title.includes("Command ACK rate degraded"))).toBe(true);
+    expect(insights.insights.some((i) => i.title.includes("Command success degraded"))).toBe(true);
   });
 });

@@ -3,13 +3,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AutomationsView } from "@/components/automations/automations-view";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { loadProjectAutomations } from "@/lib/automations-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export const metadata = {
-  title: "Automations & Insights",
+  title: "Automations",
 };
 
 interface ProjectAutomationsPageProps {
@@ -49,8 +48,6 @@ export default async function ProjectAutomationsPage({ params }: ProjectAutomati
           {projectRes.data.name}
         </h1>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <AutomationsView initialData={autoRes.data} />
     </div>

@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  classifyCompanionError,
   isAllowedOrigin,
   isLoopbackAddress,
   maskCompanionSecrets,
+  mergeAndRankSerialPorts,
   validateCompilePayload,
   validateSerialPort,
   validateSketchFiles,
@@ -68,6 +70,41 @@ test("compile & upload validators enforce approved FQBN, valid port, and overwri
     true
   );
   assert.equal(validateSerialPort("/dev/ttyUSB0"), true);
+});
+
+test("mergeAndRankSerialPorts prioritizes unknown-board USB CP210x adapters ahead of Bluetooth links", () => {
+  const ranked = mergeAndRankSerialPorts({
+    cliDetected: [
+      { port: { address: "COM11", protocol_label: "Serial Port", properties: {} } },
+      { port: { address: "COM5", protocol_label: "Serial Port", properties: {} } },
+      {
+        port: {
+          address: "COM6",
+          protocol_label: "Serial Port (USB)",
+          properties: { vid: "0x10C4", pid: "0xEA60" },
+        },
+      },
+    ],
+    netPorts: ["COM11", "COM5", "COM6"],
+    pnpDevices: [
+      { Name: "Standard Serial over Bluetooth link (COM11)", DeviceID: "BTHENUM\\{00001101}" },
+      { Name: "Standard Serial over Bluetooth link (COM5)", DeviceID: "BTHENUM\\{00001101}" },
+      { Name: "Silicon Labs CP210x USB to UART Bridge (COM6)", DeviceID: "USB\\VID_10C4&PID_EA60\\0001" },
+    ],
+  });
+
+  assert.equal(ranked[0].address, "COM6");
+  assert.equal(ranked[0].isUsb, true);
+  assert.equal(ranked[0].isBluetooth, false);
+  assert.equal(ranked[0].chipHint, "Silicon Labs CP210x");
+  assert.equal(ranked[1].address, "COM5");
+  assert.equal(ranked[2].address, "COM11");
+});
+
+test("classifyCompanionError distinguishes port busy, missing CLI, and bootloader issues", () => {
+  assert.equal(classifyCompanionError("Access to the port 'COM6' is denied.").code, "PORT_BUSY");
+  assert.equal(classifyCompanionError("Failed to connect to ESP32: Timed out waiting for packet header").code, "BOOTLOADER_TIMEOUT");
+  assert.equal(classifyCompanionError("platform 'esp32:esp32' not found").code, "ESP32_CORE_MISSING");
 });
 
 test("maskCompanionSecrets redacts bearer tokens and Wi-Fi/MQTT passwords", () => {

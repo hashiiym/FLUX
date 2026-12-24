@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { TemplatesView } from "@/components/templates/templates-view";
 import { STARTER_DEVICE_TEMPLATES } from "@/lib/device-templates";
 import { listDashboardsForProject } from "@/lib/dashboards-service";
@@ -61,8 +60,6 @@ export default async function ProjectTemplatesPage({ params }: TemplatesPageProp
           <h1 className="font-display text-2xl font-bold tracking-tight">Templates</h1>
         </div>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <TemplatesView
         projectId={id}

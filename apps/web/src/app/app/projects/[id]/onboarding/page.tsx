@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { getProjectByIdForUser, listProjectsForUser } from "@/lib/projects-service";
 import { getBrokerPublicConfigFromEnv } from "@/lib/provisioning-adapter";
@@ -56,8 +55,6 @@ export default async function ProjectOnboardingPage({
           {projectRes.data.name}
         </h1>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <OnboardingWizard
         initialProjects={projects}

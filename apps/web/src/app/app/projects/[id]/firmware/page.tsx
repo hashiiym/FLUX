@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { FirmwareStudioWorkspace } from "@/components/firmware/firmware-studio-workspace";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { getBrokerPublicConfigFromEnv } from "@/lib/provisioning-adapter";
@@ -72,8 +71,6 @@ export default async function ProjectFirmwarePage({
           </p>
         </div>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <FirmwareStudioWorkspace
         projectId={id}

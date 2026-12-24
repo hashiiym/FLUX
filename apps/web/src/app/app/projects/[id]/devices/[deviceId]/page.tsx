@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { DeviceDetailView } from "@/components/devices/device-detail-view";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { listDeviceCommands } from "@/lib/commands-service";
 import { getDeviceLatestState, listDatastreamsForDevice } from "@/lib/datastreams-service";
 import { getDeviceByIdForProject } from "@/lib/devices-service";
@@ -83,8 +82,6 @@ export default async function DeviceDetailPage({ params }: DeviceDetailPageProps
           {projectRes.data.name}
         </h1>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <DeviceDetailView
         projectId={id}

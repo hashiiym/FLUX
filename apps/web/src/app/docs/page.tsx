@@ -285,7 +285,7 @@ void loop() {
                   07 / Automation, Schedules &amp; Local Safety
                 </span>
               </div>
-              <CardTitle>Zero-cost rules, alerts &amp; deterministic quota insights</CardTitle>
+              <CardTitle>Automation rules, alerts &amp; system health</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm text-secondary">
               <p>

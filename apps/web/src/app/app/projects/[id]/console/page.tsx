@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { DeveloperConsoleView } from "@/components/console/developer-console-view";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { listProjectEvents } from "@/lib/events-service";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -49,8 +48,6 @@ export default async function ProjectConsolePage({ params }: ProjectConsolePageP
           {projectRes.data.name}
         </h1>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <DeveloperConsoleView initialData={eventsRes.data} />
     </div>

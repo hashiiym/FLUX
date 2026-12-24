@@ -2,7 +2,6 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
 import { DashboardDetailView } from "@/components/monitoring/dashboard-detail-view";
 import { listDeviceCommands } from "@/lib/commands-service";
 import { getDashboardByIdForProject } from "@/lib/dashboards-service";
@@ -89,8 +88,6 @@ export default async function DashboardDetailPage({ params }: DashboardDetailPag
           {projectRes.data.name}
         </h1>
       </div>
-
-      <ProjectSubnav projectId={id} />
 
       <DashboardDetailView
         projectId={id}

@@ -428,15 +428,14 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
           <div className="flex flex-wrap items-center gap-2">
             <Zap className="h-5 w-5 text-brand" aria-hidden="true" />
             <h2 className="font-display text-xl font-bold tracking-tight">
-              Automations, Alerts &amp; Insights
+              Automations &amp; Alerts
             </h2>
             <Badge variant={realtimeStatus === "connected" ? "success" : "default"}>
-              {realtimeStatus === "connected" ? "Alerts Realtime" : "Polling Mode"}
+              {realtimeStatus === "connected" ? "Live Alerts" : "Polling"}
             </Badge>
           </div>
           <p className="mt-1 text-sm text-secondary">
-            Zero-cost threshold triggers, offline alerts, safety-guarded actuator schedules, and
-            deterministic quota &amp; ACK reliability diagnostics.
+            Threshold triggers, offline alerts, actuator schedules, and system health diagnostics.
           </p>
         </div>
 
@@ -459,7 +458,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
       <div className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-xs text-foreground">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         <div className="space-y-1">
-          <p className="font-semibold">Local Hardware Safety Policy (PRD &sect;11)</p>
+          <p className="font-semibold">Hardware Safety Policy</p>
           <p className="text-secondary">
             Cloud automation rules and schedules are non-safety-critical conveniences subject to
             Wi-Fi/broker availability and free-tier quotas. Physical hardware must maintain local
@@ -490,7 +489,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-[11px] uppercase">
-              Daily Global Quota
+              Daily Quota
             </CardDescription>
             <CardTitle className="text-2xl font-mono">
               {bundle.insights.dailyUsagePercent}%
@@ -521,7 +520,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-[11px] uppercase">
-              Command ACK Rate
+              Command Success
             </CardDescription>
             <CardTitle className="text-2xl font-mono">
               {bundle.insights.ackSuccessRatePercent !== null
@@ -537,7 +536,7 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="font-mono text-[11px] uppercase">
-              Rule / Schedule Caps
+              Active Limits
             </CardDescription>
             <CardTitle className="text-2xl font-mono">
               {bundle.insights.ruleCount}/{bundle.insights.maxRules} &middot;{" "}
@@ -545,18 +544,17 @@ export function AutomationsView({ initialData }: AutomationsViewProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-secondary">
-            Zero-cost rule &amp; schedule slots
+            Rules &amp; schedules used
           </CardContent>
         </Card>
       </div>
 
-      {/* Deterministic Health & Anomaly Insights List */}
+      {/* System Health */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Deterministic Health &amp; Quota Insights</CardTitle>
+          <CardTitle className="text-sm">System Health</CardTitle>
           <CardDescription className="text-xs">
-            Computed locally in PostgreSQL/TypeScript with zero paid AI APIs or external inference
-            spend.
+            Live quota, device connectivity, and command delivery checks.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">

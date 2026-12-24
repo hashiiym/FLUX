@@ -1,8 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, Code2, Compass, Cpu, GitBranch, History, Layers, LayoutGrid, Terminal, Zap } from "lucide-react";
-import { ProjectSubnav } from "@/components/devices/project-subnav";
+import { ArrowLeft, Code2, Cpu, GitBranch, History, Layers, LayoutGrid, Terminal, Zap } from "lucide-react";
 import { ProjectDetailControls } from "@/components/workspace/project-detail-controls";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -66,40 +65,20 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
         </div>
       </div>
 
-      <ProjectSubnav projectId={project.id} />
-
       <ProjectDetailControls project={project} />
 
-      <section aria-label="Project modules" className="space-y-3 border-t border-border pt-6">
+      <section aria-label="Project workspace tools" className="space-y-3 border-t border-border pt-5">
         <h2 className="font-mono text-xs uppercase tracking-wider text-secondary">
-          Project Modules
+          Project Workspace
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Link href={`/app/projects/${project.id}/onboarding`} className="group block">
-            <Card className="h-full border-brand/40 transition-colors group-hover:border-brand">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <Compass className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="brand">Guided</Badge>
-                </div>
-                <CardTitle className="text-sm">Setup Wizard</CardTitle>
-                <CardDescription className="text-xs">
-                  Flash ESP32-WROOM over USB or set up FluxClient SDK step-by-step.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Link href={`/app/projects/${project.id}/devices`} className="group block">
             <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <Cpu className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Hardware</Badge>
-                </div>
+              <CardHeader className="p-4">
+                <Cpu className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
                 <CardTitle className="text-sm">Devices</CardTitle>
                 <CardDescription className="text-xs">
-                  Register ESP32 hardware, verify broker ACLs, and view live status.
+                  Register hardware nodes, inspect connectivity, and manage credentials.
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -107,14 +86,11 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
 
           <Link href={`/app/projects/${project.id}/datastreams`} className="group block">
             <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <GitBranch className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Channels</Badge>
-                </div>
+              <CardHeader className="p-4">
+                <GitBranch className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
                 <CardTitle className="text-sm">Datastreams</CardTitle>
                 <CardDescription className="text-xs">
-                  Configure typed channels, units, and numeric bounds (up to 16/device).
+                  Define typed channels, units, and limits.
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -122,74 +98,11 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
 
           <Link href={`/app/projects/${project.id}/dashboards`} className="group block">
             <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <LayoutGrid className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Views</Badge>
-                </div>
+              <CardHeader className="p-4">
+                <LayoutGrid className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
                 <CardTitle className="text-sm">Dashboards</CardTitle>
                 <CardDescription className="text-xs">
-                  Monitor sensor history charts and use remote device controls.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link href={`/app/projects/${project.id}/firmware`} className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <Code2 className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Studio</Badge>
-                </div>
-                <CardTitle className="text-sm">Firmware Studio</CardTitle>
-                <CardDescription className="text-xs">
-                  Edit sketches, compile locally with Arduino CLI, monitor serial, or flash via USB.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link href={`/app/projects/${project.id}/templates`} className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <Layers className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Blueprints</Badge>
-                </div>
-                <CardTitle className="text-sm">Device Templates</CardTitle>
-                <CardDescription className="text-xs">
-                  Reuse starter or custom sensor, RGB, and automation device blueprints.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link href={`/app/projects/${project.id}/telemetry`} className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <History className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Data</Badge>
-                </div>
-                <CardTitle className="text-sm">Sensor Explorer</CardTitle>
-                <CardDescription className="text-xs">
-                  Inspect 1H/24H/7D batches, summary stats, and export CSV files.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link href={`/app/projects/${project.id}/console`} className="group block">
-            <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <Terminal className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Logs</Badge>
-                </div>
-                <CardTitle className="text-sm">Developer Console</CardTitle>
-                <CardDescription className="text-xs">
-                  Inspect live event logs, ACKs, and run Virtual Simulator bursts.
+                  Monitor live sensors and control connected hardware.
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -197,14 +110,59 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
 
           <Link href={`/app/projects/${project.id}/automations`} className="group block">
             <Card className="h-full transition-colors group-hover:border-brand/50">
-              <CardHeader>
-                <div className="mb-1 flex items-center justify-between">
-                  <Zap className="h-4 w-4 text-brand" aria-hidden="true" />
-                  <Badge variant="success">Rules</Badge>
-                </div>
-                <CardTitle className="text-sm">Automations &amp; Alerts</CardTitle>
+              <CardHeader className="p-4">
+                <Zap className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
+                <CardTitle className="text-sm">Automations</CardTitle>
                 <CardDescription className="text-xs">
-                  Threshold rules, offline alerts, safety-guarded schedules, and quota insights.
+                  Threshold triggers, actuator actions, and alerts.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/firmware`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader className="p-4">
+                <Code2 className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
+                <CardTitle className="text-sm">Firmware Studio</CardTitle>
+                <CardDescription className="text-xs">
+                  Write, compile, monitor serial, and upload ESP32 sketches.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/templates`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader className="p-4">
+                <Layers className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
+                <CardTitle className="text-sm">Templates</CardTitle>
+                <CardDescription className="text-xs">
+                  Deploy reusable device and dashboard blueprints.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/telemetry`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader className="p-4">
+                <History className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
+                <CardTitle className="text-sm">Data Explorer</CardTitle>
+                <CardDescription className="text-xs">
+                  Query historical sensor batches and export CSV.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Link>
+
+          <Link href={`/app/projects/${project.id}/console`} className="group block">
+            <Card className="h-full transition-colors group-hover:border-brand/50">
+              <CardHeader className="p-4">
+                <Terminal className="mb-1 h-4 w-4 text-brand" aria-hidden="true" />
+                <CardTitle className="text-sm">Developer Console</CardTitle>
+                <CardDescription className="text-xs">
+                  Inspect event logs, ACKs, and test with virtual devices.
                 </CardDescription>
               </CardHeader>
             </Card>
