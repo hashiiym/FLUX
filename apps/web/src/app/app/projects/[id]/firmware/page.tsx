@@ -1,3 +1,4 @@
+import { cppBetaEnabled } from "@/lib/cpp-beta";
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -73,13 +74,15 @@ export default async function ProjectFirmwarePage({
         <div className="mt-2">
           <h1 className="font-display text-2xl font-bold tracking-tight">Firmware Studio</h1>
           <p className="mt-1 text-sm text-secondary">
-            Set up ready-made firmware over USB or compile and flash custom Arduino sketches in the cloud.
+            Set up ready-made firmware over USB or build custom sketches in your browser or in the cloud.
           </p>
         </div>
       </div>
 
       <FirmwareStudioWorkspace
         accountId={user.id}
+        cppEnabled={cppBetaEnabled(user.id, process.env.FLUX_CPP_BETA_USER_IDS)}
+        key={user.id}
         projectId={id}
         devices={devices}
         initialSketches={sketches}

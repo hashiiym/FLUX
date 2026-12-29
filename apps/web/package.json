@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-compiler.mjs",
+    "prebuild": "node scripts/prepare-compiler.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -14,6 +16,7 @@
   },
   "dependencies": {
     "@fontsource/space-grotesk": "^5.3.1",
+    "@live-codes/clang-wasm": "0.3.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
     "@vercel/sandbox": "^5.4.1",

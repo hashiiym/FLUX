@@ -1,0 +1,29 @@
+#pragma once
+using byte = unsigned char;
+using uint8_t = unsigned char;
+using uint16_t = unsigned short;
+using uint32_t = unsigned;
+using int32_t = int;
+constexpr int INPUT=0, OUTPUT=1, LOW=0, HIGH=1;
+extern "C" unsigned flux_io(unsigned, unsigned, unsigned);
+inline void pinMode(unsigned pin, unsigned mode) { flux_io(1,pin,mode); }
+inline void digitalWrite(unsigned pin, unsigned value) { flux_io(2,pin,value); }
+inline void delay(unsigned ms) { flux_io(3,ms,0); }
+inline unsigned long millis() { return flux_io(5,0,0); }
+inline int digitalRead(unsigned pin) { return flux_io(6,pin,0); }
+struct FluxSerial {
+  void begin(unsigned) {} // Fixed at 115200 by the board runtime.
+  void print(char c) { flux_io(4,c,0); }
+  void print(const char *s) { while (*s) print(*s++); }
+  void print(unsigned n) {
+    char buf[10]; int i=0;
+    do { buf[i++]='0'+n%10; n/=10; } while(n);
+    while(i) print(buf[--i]);
+  }
+  void print(int n) { if(n<0) print('-'); print(n<0 ? 0u-unsigned(n) : unsigned(n)); }
+  void print(unsigned long n) { print(unsigned(n)); }
+  void print(long n) { print(int(n)); }
+  void println() { print("\r\n"); }
+  template<class T> void println(T value) { print(value); println(); }
+};
+inline FluxSerial Serial;

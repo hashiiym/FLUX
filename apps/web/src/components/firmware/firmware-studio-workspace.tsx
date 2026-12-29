@@ -55,7 +55,11 @@ import type {
 import { browserBlink, runGpioWorker } from "@/lib/browser-build";
 import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
 
+import { LibraryManager } from "./library-manager";
+import { buildCpp, cppBlink, type Header } from "@/lib/cpp-build";
+
 interface FirmwareStudioWorkspaceProps {
+  cppEnabled: boolean;
   accountId: string;
   projectId: string;
   devices: DeviceRow[];
@@ -107,7 +111,7 @@ function highlightCppLine(line: string): React.ReactNode {
 }
 
 export function FirmwareStudioWorkspace({
-  accountId,
+  accountId, cppEnabled,
   projectId,
   devices,
   initialSketches,
@@ -140,8 +144,8 @@ export function FirmwareStudioWorkspace({
         brokerPort,
         deviceId: selectedDevice?.id,
         mqttUsername: selectedDevice?.mqtt_username,
-      }), browserBlink],
-    [brokerHost, brokerPort, selectedDevice?.id, selectedDevice?.mqtt_username]
+      }), browserBlink, ...(cppEnabled ? [cppBlink] : [])],
+    [cppEnabled, brokerHost, brokerPort, selectedDevice?.id, selectedDevice?.mqtt_username]
   );
 
   const matchedInitialSketch = useMemo(
@@ -175,8 +179,11 @@ export function FirmwareStudioWorkspace({
   const [buildStatus, setBuildStatus] = useState<BuildStatus>("idle");
   const [buildProgress, setBuildProgress] = useState(0);
   const [compilerLogs, setCompilerLogs] = useState<string[]>([]);
+  const [headers, setHeaders] = useState<Header[]>([]);
+  const libKey = headers.map(h => h.name).sort().join(",");
+  const cppSnapshot = "browser-cpp-v1.0.0/" + libKey;
   const scope = accountId + "/" + projectId;
-  const revision = useMemo(() => ({ files, boardFqbn, scope }), [files, boardFqbn, scope]);
+  const revision = useMemo(() => ({ files, boardFqbn, scope, cppSnapshot }), [files, boardFqbn, scope, cppSnapshot]);
   const [stored, setStored] = useState<{ revision: typeof revision; artifact: BuildArtifact; restored: boolean } | null>(null);
   const compiledArtifact = stored?.revision === revision ? stored.artifact : null;
   const generation = useRef(0);
@@ -189,6 +196,7 @@ export function FirmwareStudioWorkspace({
       try {
         const saved = await localBuild(scope);
         if (!saved || saved.fingerprint !== await fingerprint(boardFqbn, files)) return;
+        if (saved.snapshotId.startsWith("browser-cpp-") && (!cppEnabled || saved.snapshotId !== cppSnapshot)) return;
         await verifySegments(saved.segments);
         if (!disposed && generation.current === token) setStored({revision, artifact: saved, restored: true});
       } catch {
@@ -196,7 +204,7 @@ export function FirmwareStudioWorkspace({
       }
     }, 350);
     return () => { clearTimeout(timer); disposed = true; };
-  }, [revision, scope, boardFqbn, files]);
+  }, [revision, scope, boardFqbn, files, cppSnapshot, cppEnabled]);
   const [binaryFallbackOpen, setBinaryFallbackOpen] = useState(false);
 
   // Bottom Panel + Browser Web Serial Monitor
@@ -282,7 +290,7 @@ export function FirmwareStudioWorkspace({
     setDirty(true);
   }
 
-  async function runCompile(browser = false) {
+  async function runCompile(browser?: "gpio" | "cpp") {
     if (isBusy) return;
     if (!browser && quota && !quota.available) {
       setBannerError(quota.blockedReason || CLOUD_BUILD_LIMIT_REACHED_MESSAGE);
@@ -297,7 +305,7 @@ export function FirmwareStudioWorkspace({
     setBuildStatus("compiling");
     setBuildProgress(12);
     setStored(null);
-    setCompilerLogs([browser ? "Building GPIO firmware in this browser…" : "[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
+    setCompilerLogs([browser === "cpp" ? "Preparing Clang and building C++ locally. First download about 28 MB…" : browser ? "Building GPIO firmware in this browser…" : "[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
 
     const ctrl = new AbortController();
     compileAbortRef.current = ctrl;
@@ -333,11 +341,15 @@ export function FirmwareStudioWorkspace({
     try {
       if (browser) {
         if (files.length !== 1 || !files[0]?.name.toLowerCase().endsWith(".ino")) {
+          if (browser === "cpp") throw Error("Browser C++ needs a single .ino file.");
           throw new Error("Browser GPIO needs one .ino file. Try Browser Blink or use Cloud Compile for multi-file sketches.");
         }
         const started = performance.now();
-        const segments = await runGpioWorker(files[0].content, ctrl.signal);
-        await acceptBuild({snapshotId:"browser-gpio-v1", segments}, {
+        const segments = browser === "cpp"
+          ? await buildCpp(files[0].content, headers, ctrl.signal)
+          : await runGpioWorker(files[0].content, ctrl.signal);
+        setCompilerLogs(prev => [...prev, "Firmware packaged. Verifying four flash segments…"]);
+        await acceptBuild({snapshotId: browser === "cpp" ? cppSnapshot : "browser-gpio-v1", segments}, {
           wallMs: performance.now() - started,
           activeCpuMs: 0,
           totalBinaryBytes: segments.reduce((total, part) => total + part.bytes, 0),
@@ -967,7 +979,10 @@ export function FirmwareStudioWorkspace({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" size="sm" disabled={isBusy} onClick={() => void runCompile(true)}>
+              {cppEnabled && <Button type="button" size="sm" disabled={isBusy} onClick={() => void runCompile("cpp")}>
+                Build C++ in Browser
+              </Button>}
+              <Button type="button" variant="secondary" size="sm" disabled={isBusy} onClick={() => void runCompile("gpio")}>
                 Build GPIO in Browser
               </Button>
               <Button
@@ -1020,6 +1035,22 @@ export function FirmwareStudioWorkspace({
             </div>
           </div>
 
+          {cppEnabled && <>
+            <div className="border-b border-border px-3 py-2 text-xs">
+              <button type="button" className="mr-2 text-brand underline" disabled={isBusy} onClick={() => {
+                if (!dirty || window.confirm("Replace unsaved changes with C++ Blink?")) loadExample(cppBlink.id);
+              }}>Try C++ Blink</button>
+              Beta · Classic ESP32-WROOM · One .ino · 28 MB first download · GPIO, millis, delay and Serial at 115200.
+              Wi-Fi, MQTT and external Arduino libraries require Cloud Compile.
+            </div>
+            <LibraryManager account={accountId} headers={headers} update={setHeaders} busy={isBusy} include={name => {
+              const line = "#include <" + name + ">";
+              if (!files[0]?.name.endsWith(".ino")) return setBannerError("Open a .ino sketch first.");
+              if (!files[0].content.includes(line)) commitFilesChange(files.map((file, i) =>
+                i ? file : {...file, content: line + "\n" + file.content}));
+              setActiveFileIdx(0);
+            }} />
+          </>}
           {/* Security reminder on custom sketches */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-3 py-1.5 text-[11px] text-secondary">
             <span>
@@ -1027,11 +1058,11 @@ export function FirmwareStudioWorkspace({
                 onClick={() => {
                   if (!dirty || window.confirm("Replace unsaved changes with the Blink example?")) loadExample(browserBlink.id);
                 }}>Try Browser Blink</button>
-              {" "}for one .ino with output pins, delays and serial prints. Use Cloud Compile for libraries and full C++. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
+              {" "}for one .ino with output pins, delays and serial prints. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
             </span>
             {compiledArtifact && (
               <div className="flex flex-wrap items-center gap-3">
-              <span>{compiledArtifact.snapshotId === "browser-gpio-v1" ? "Browser GPIO" : "Cloud build"}</span>
+              <span>{compiledArtifact.snapshotId.startsWith("browser-cpp-") ? "Browser C++" : compiledArtifact.snapshotId === "browser-gpio-v1" ? "Browser GPIO" : "Cloud build"}</span>
               {stored?.restored && <span role="status">Restored local build · {compiledArtifact.snapshotId.slice(-8)}</span>}
               <button type="button" className="text-brand hover:underline" onClick={downloadPackage}>Full flash ZIP</button>
               <button type="button" onClick={async () => {
