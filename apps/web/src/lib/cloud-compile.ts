@@ -105,6 +105,7 @@ export async function runCloudCompileInSandbox(params: {
   boardFqbn: "esp32:esp32:esp32";
   files: SketchFileEntry[];
   signal?: AbortSignal;
+  onFailureUsage?: (metrics: { wallMs: number; cpuMs: number; egress: number; memory: number }) => void;
   onLog?: (line: string) => void;
 }): Promise<CloudCompileResult> {
   const snapshotId = getSandboxSnapshotId();
@@ -266,6 +267,16 @@ export async function runCloudCompileInSandbox(params: {
       logs,
       segments,
     };
+  } catch (err) {
+    await sandbox.stop().catch(() => {});
+    const wallMs = sandbox.totalDurationMs ?? Date.now() - t0;
+    params.onFailureUsage?.({
+      wallMs,
+      cpuMs: sandbox.activeCpuUsageMs ?? sandbox.totalActiveCpuDurationMs ?? wallMs,
+      egress: sandbox.networkTransfer?.egress ?? sandbox.totalEgressBytes ?? 0,
+      memory: sandbox.memory ?? 4096,
+    });
+    throw err;
   } finally {
     await sandbox.delete().catch(() => {});
   }
