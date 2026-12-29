@@ -65,3 +65,12 @@ export async function localBuild(scope: string, value?: BuildArtifact | null): P
     db.close();
   }
 }
+
+// A complete, erased flash image for emulators only. Physical uploads always use
+// separate regions so that provisioning data between them isn't overwritten.
+export async function simulationImage(segments: CompiledFlashSegment[]) {
+  const files = await verifySegments(segments);
+  const image = new Uint8Array(4 * 1024 * 1024).fill(0xff);
+  for (const segment of segments) image.set(files[segment.name]!, segment.address);
+  return image;
+}

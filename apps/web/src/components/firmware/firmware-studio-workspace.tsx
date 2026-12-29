@@ -52,7 +52,7 @@ import type {
   SketchFileEntry,
 } from "@/types/database";
 
-import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
+import { fingerprint, localBuild, packageBuild, simulationImage, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
 
 interface FirmwareStudioWorkspaceProps {
   accountId: string;
@@ -294,12 +294,16 @@ export function FirmwareStudioWorkspace({
     const print = (line: string) => setCompilerLogs(prev => [...prev.slice(-395), line]);
     switch (cmd) {
       case "clear": setCompilerLogs([]); break;
-      case "help": print("compile · upload · status · monitor · cancel · clear · help"); break;
+      case "help": print("compile · upload · image · status · monitor · cancel · clear · help"); break;
       case "status":
         print(`ESP32-WROOM · ${local ? "Local CLI" : "Vercel Sandbox"} · ${isBusy ? buildStatus : compiledArtifact ? "Ready to flash ("+compiledArtifact.snapshotId+")" : "No matching build"} · Serial ${serialRunning ? "open" : "closed"}`);
         break;
       case "compile": if (isBusy) print("Wait for the current operation."); else void runCompile(); break;
       case "cancel": if (buildStatus === "compiling") cancelCompile(); else print("No active compilation."); break;
+      case "image":
+        if (!isBusy && compiledArtifact) void downloadSimulationImage();
+        else print("Compile the current sketch before exporting an emulator image.");
+        break;
       case "upload":
         if (isBusy || !compiledArtifact) print("Compile the current sketch before uploading.");
         else setFlashConfirmOpen(true);
@@ -632,6 +636,21 @@ export function FirmwareStudioWorkspace({
     a.download = activeFile?.name ?? "flux_sketch.ino";
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function downloadSimulationImage() {
+    if (!compiledArtifact) return;
+    try {
+      const image = await simulationImage(compiledArtifact.segments);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([image], {type:"application/octet-stream"}));
+      link.download = "flux-esp32-simulation.bin";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      setBannerOk("Simulation image exported. Load it in an ESP32 emulator at offset 0. Use Flash USB for real hardware to preserve provisioning data.");
+    } catch {
+      setBannerError("Simulation image failed verification. Recompile the sketch.");
+    }
   }
 
   async function downloadPackage() {
@@ -1044,6 +1063,7 @@ export function FirmwareStudioWorkspace({
             </span>
             {compiledArtifact && (
               <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="text-brand hover:underline" onClick={downloadSimulationImage}>Simulation image</button>
               {stored?.restored && <span role="status">Restored local build · {compiledArtifact.snapshotId.slice(-8)}</span>}
               <button type="button" className="text-brand hover:underline" onClick={downloadPackage}>Full flash ZIP</button>
               <button type="button" onClick={async () => {

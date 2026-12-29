@@ -39,3 +39,12 @@ describe("ESP32 builds", () => {
     }
   });
 });
+
+it("creates an erased 4 MB simulation image with each segment at its flash offset", async () => {
+  const { simulationImage } = await import("./build-artifact");
+  const image = await simulationImage(fixture());
+  expect(image.length).toBe(4194304);
+  for (const s of fixture()) expect(image[s.address]).toBe(97);
+  expect(image[0x9000]).toBe(0xff);
+  expect(image[0]).toBe(0xff);
+});

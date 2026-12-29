@@ -28,6 +28,7 @@ arduino-cli lib install "PubSubClient" "ArduinoJson" "DHT sensor library" "Adafr
 | compile | Build the open sketch with the selected compiler |
 | cancel | Request cancellation during a build |
 | upload | Confirm a USB flash of the matching build |
+| image | Download a verified 4 MB simulation image for the classic ESP32 |
 | monitor | Open the serial monitor |
 | clear | Clear the terminal output |
 
@@ -36,3 +37,7 @@ An optional `flux` prefix works with all commands. This is a restricted command 
 ## Limits
 
 Local compilation runs with your computer's permissions. Compile only trusted source and libraries. FLUX uses a temporary sketch directory, but Arduino CLI may retain build caches. Keep secrets out of source, saved sketches, logs and firmware downloads. Existing project, authentication and telemetry services still require network connectivity. The compiler targets the classic ESP32 with 4 MB flash and standard partition layout. A successful compile verifies the firmware files only. Confirm wiring, serial startup and actual device behaviour separately.
+
+## Try a sketch without hardware
+
+After compiling, enter **image**. Open [Espressif’s browser emulator](https://espressif.github.io/esp-emulator/), select ESP32, load flux-esp32-simulation.bin at offset 0 and run it. Start with Blink on GPIO 25 and watch the GPIO panel. This is an external emulator. Real network access requires additional relay software. Use only non-sensitive test builds. The image has erased gaps, including the provisioning area. Use **upload** for physical hardware.
