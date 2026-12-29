@@ -61,11 +61,11 @@ export async function POST(
       {
         success: false,
         error: {
-          code: "QUOTA_OR_SANDBOX_UNAVAILABLE",
-          message: CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
+          code: "SANDBOX_UNCONFIGURED",
+          message: "Cloud compiler credentials are missing. Use Quick Setup or configure Sandbox.",
         },
       },
-      { status: 429 }
+      { status: 503 }
     );
   }
 
@@ -122,10 +122,10 @@ export async function POST(
           message:
             reserveErr.code === "42501"
               ? reserveErr.message
-              : CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
+              : "Could not reserve a cloud build. Check the database and Phase 10 migration.",
         },
       },
-      { status: reserveErr.code === "42501" ? 403 : 429 }
+      { status: reserveErr.code === "42501" ? 403 : 503 }
     );
   }
 
@@ -142,7 +142,7 @@ export async function POST(
         success: false,
         error: {
           code: "CLOUD_BUILD_LIMIT_REACHED",
-          message: CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
+          message: reservation.reason || CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
           detail: reservation.reason ?? null,
         },
         quota: reservation.quota ?? null,
@@ -166,11 +166,13 @@ export async function POST(
 
       sendEvent({ type: "started", jobId, status: "compiling" });
 
+      let usage = { wallMs: 0, cpuMs: 0, memory: 0, egress: 0 };
       try {
         const result = await runCloudCompileInSandbox({
           boardFqbn: parsed.data.boardFqbn,
           files: parsed.data.files,
           signal: req.signal,
+          onFailureUsage: metrics => { usage = metrics; },
           onLog: (line) => sendEvent({ type: "log", line }),
         });
 
@@ -207,8 +209,12 @@ export async function POST(
         });
       } catch (err) {
         const cancelled = req.signal.aborted;
+        const status = (err as {response?: {status?: number}} | null)?.response?.status;
         const message = cancelled
           ? "Cloud compilation cancelled by user."
+          : status === 402 ? "Sandbox provider usage limit reached. Use Quick Setup or flash a saved build."
+          : status === 429 ? "Sandbox provider is rate limiting builds. Retry later."
+          : status === 401 || status === 403 ? "Sandbox authentication failed. Check the compiler credentials."
           : err instanceof Error
             ? err.message
             : "Cloud compilation failed.";
@@ -218,10 +224,10 @@ export async function POST(
           p_status: cancelled ? "cancelled" : "failed",
           p_sandbox_id: null,
           p_snapshot_id: getSandboxSnapshotId(),
-          p_wall_ms: 0,
-          p_active_cpu_ms: 0,
-          p_memory_mb: 4096,
-          p_egress_bytes: 0,
+          p_wall_ms: Math.round(usage.wallMs),
+          p_active_cpu_ms: Math.round(usage.cpuMs),
+          p_memory_mb: Math.round(usage.memory),
+          p_egress_bytes: Math.round(usage.egress),
           p_binary_bytes: 0,
           p_error_message: message,
         });

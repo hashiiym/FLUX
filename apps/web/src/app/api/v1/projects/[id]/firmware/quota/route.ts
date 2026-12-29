@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
-  isSandboxAuthConfigured,
-} from "@/lib/cloud-compile";
+import { isSandboxAuthConfigured } from "@/lib/cloud-compile";
 import { getProjectByIdForUser } from "@/lib/projects-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -56,9 +53,7 @@ export async function GET(
         success: true,
         data: {
           available: false,
-          blockedReason: sandboxCredentialsReady
-            ? CLOUD_BUILD_LIMIT_REACHED_MESSAGE
-            : CLOUD_BUILD_LIMIT_REACHED_MESSAGE,
+          blockedReason: "Cannot read build limits. Check the database connection and Phase 10 migration.",
           cloudCompileEnabled: sandboxCredentialsReady,
           sandboxCredentialsReady,
           userTodayCount: 0,
@@ -82,7 +77,11 @@ export async function GET(
   const available = Boolean(quotaObj.available) && sandboxCredentialsReady;
   const blockedReason = available
     ? null
-    : CLOUD_BUILD_LIMIT_REACHED_MESSAGE;
+    : !sandboxCredentialsReady
+      ? "Cloud compiler credentials are missing. Use Quick Setup or configure Sandbox."
+      : typeof quotaObj.blockedReason === "string" && quotaObj.blockedReason
+        ? quotaObj.blockedReason
+        : "Cloud compilation is currently disabled.";
 
   return NextResponse.json(
     {

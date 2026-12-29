@@ -79,6 +79,7 @@ export default async function ProjectFirmwarePage({
       </div>
 
       <FirmwareStudioWorkspace
+        accountId={user.id}
         projectId={id}
         devices={devices}
         initialSketches={sketches}

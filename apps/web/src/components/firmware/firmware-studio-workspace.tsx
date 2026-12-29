@@ -52,7 +52,10 @@ import type {
   SketchFileEntry,
 } from "@/types/database";
 
+import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
+
 interface FirmwareStudioWorkspaceProps {
+  accountId: string;
   projectId: string;
   devices: DeviceRow[];
   initialSketches: FirmwareSketchRow[];
@@ -103,6 +106,7 @@ function highlightCppLine(line: string): React.ReactNode {
 }
 
 export function FirmwareStudioWorkspace({
+  accountId,
   projectId,
   devices,
   initialSketches,
@@ -170,13 +174,28 @@ export function FirmwareStudioWorkspace({
   const [buildStatus, setBuildStatus] = useState<BuildStatus>("idle");
   const [buildProgress, setBuildProgress] = useState(0);
   const [compilerLogs, setCompilerLogs] = useState<string[]>([]);
-  const [compiledArtifact, setCompiledArtifact] = useState<{
-    snapshotId: string;
-    segments: CompiledFlashSegment[];
-    totalBinaryBytes: number;
-    wallMs: number;
-    activeCpuMs: number;
-  } | null>(null);
+  const scope = accountId + "/" + projectId;
+  const revision = useMemo(() => ({ files, boardFqbn, scope }), [files, boardFqbn, scope]);
+  const [stored, setStored] = useState<{ revision: typeof revision; artifact: BuildArtifact; restored: boolean } | null>(null);
+  const compiledArtifact = stored?.revision === revision ? stored.artifact : null;
+  const generation = useRef(0);
+  useEffect(() => {
+    const token = ++generation.current;
+    setFlashConfirmOpen(false);
+    setBannerOk(null);
+    let disposed = false;
+    const timer = setTimeout(async () => {
+      try {
+        const saved = await localBuild(scope);
+        if (!saved || saved.fingerprint !== await fingerprint(boardFqbn, files)) return;
+        await verifySegments(saved.segments);
+        if (!disposed && generation.current === token) setStored({revision, artifact: saved, restored: true});
+      } catch {
+        // Storage is optional. Never enable flashing an unreadable build.
+      }
+    }, 350);
+    return () => { clearTimeout(timer); disposed = true; };
+  }, [revision, scope, boardFqbn, files]);
   const [binaryFallbackOpen, setBinaryFallbackOpen] = useState(false);
 
   // Bottom Panel + Browser Web Serial Monitor
@@ -241,7 +260,7 @@ export function FirmwareStudioWorkspace({
     setRedoStack([]);
     setFiles(nextFiles);
     setDirty(true);
-    setCompiledArtifact(null);
+    setStored(null);
   }
 
   function handleUndo() {
@@ -265,7 +284,7 @@ export function FirmwareStudioWorkspace({
   async function runCloudCompile() {
     if (isBusy) return;
     if (quota && !quota.available) {
-      setBannerError(CLOUD_BUILD_LIMIT_REACHED_MESSAGE);
+      setBannerError(quota.blockedReason || CLOUD_BUILD_LIMIT_REACHED_MESSAGE);
       setBinaryFallbackOpen(true);
       return;
     }
@@ -273,9 +292,10 @@ export function FirmwareStudioWorkspace({
     setBannerError(null);
     setBannerOk(null);
     setBottomTab("output");
+    const token = ++generation.current;
     setBuildStatus("compiling");
     setBuildProgress(12);
-    setCompiledArtifact(null);
+    setStored(null);
     setCompilerLogs(["[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
 
     const ctrl = new AbortController();
@@ -292,9 +312,7 @@ export function FirmwareStudioWorkspace({
       if (!res.ok) {
         const json = await res.json().catch(() => null);
         const msg =
-          res.status === 429
-            ? CLOUD_BUILD_LIMIT_REACHED_MESSAGE
-            : json?.error?.message || `Cloud compilation failed (HTTP ${res.status}).`;
+          json?.error?.message || `Cloud compilation failed (HTTP ${res.status}).`;
         setBuildStatus("failed");
         setBuildProgress(100);
         setBannerError(msg);
@@ -345,13 +363,22 @@ export function FirmwareStudioWorkspace({
                 activeCpuMs: number;
                 totalBinaryBytes: number;
               };
-              setCompiledArtifact({
+              await verifySegments(art.segments);
+              const artifact = {
+                fingerprint: await fingerprint(boardFqbn, files),
                 snapshotId: art.snapshotId,
                 segments: art.segments,
                 totalBinaryBytes: metrics.totalBinaryBytes,
                 wallMs: metrics.wallMs,
                 activeCpuMs: metrics.activeCpuMs,
-              });
+              };
+              if (token !== generation.current) {
+                setBuildStatus("idle");
+                setBannerError("Sketch changed during compilation. Build discarded.");
+                return;
+              }
+              setStored({revision, artifact, restored: false});
+              void localBuild(scope, artifact).catch(() => setBannerError("Could not save this build locally. Download it before leaving."));
               setBuildStatus("succeeded");
               setBuildProgress(100);
               setBannerOk(
@@ -546,7 +573,7 @@ export function FirmwareStudioWorkspace({
     setUndoStack([]);
     setRedoStack([]);
     setDirty(false);
-    setCompiledArtifact(null);
+    setStored(null);
     setBannerOk(`Loaded example "${ex.label}".`);
   }
 
@@ -560,7 +587,7 @@ export function FirmwareStudioWorkspace({
     setUndoStack([]);
     setRedoStack([]);
     setDirty(false);
-    setCompiledArtifact(null);
+    setStored(null);
   }
 
   function exportActiveFile() {
@@ -571,6 +598,20 @@ export function FirmwareStudioWorkspace({
     a.download = activeFile?.name ?? "flux_sketch.ino";
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function downloadPackage() {
+    if (!compiledArtifact) return;
+    try {
+      const zip = await packageBuild(boardFqbn, compiledArtifact);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([new Uint8Array(zip)], {type:"application/zip"}));
+      link.download = "flux-esp32.zip";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      setBannerError("Could not verify or package the firmware. Recompile before flashing.");
+    }
   }
 
   function downloadCompiledAppBinary() {
@@ -710,7 +751,9 @@ export function FirmwareStudioWorkspace({
 
       {cloudCompileBlocked && studioTab === "code" && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs text-warning">
-          <span>{CLOUD_BUILD_LIMIT_REACHED_MESSAGE}</span>
+          <span>{quota?.blockedReason || CLOUD_BUILD_LIMIT_REACHED_MESSAGE}</span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => void loadQuota()}>Recheck</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setStudioTab("quick")}>Use Quick Setup</Button>
           <Button
             type="button"
             size="sm"
@@ -958,14 +1001,22 @@ export function FirmwareStudioWorkspace({
               Cloud builds run in an offline, isolated sandbox. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
             </span>
             {compiledArtifact && (
+              <div className="flex flex-wrap items-center gap-3">
+              {stored?.restored && <span role="status">Restored local build · {compiledArtifact.snapshotId.slice(-8)}</span>}
+              <button type="button" className="text-brand hover:underline" onClick={downloadPackage}>Full flash ZIP</button>
+              <button type="button" onClick={async () => {
+                try { await localBuild(scope, null); setStored(null); }
+                catch { setBannerError("Could not clear saved firmware."); }
+              }}>Forget build</button>
               <button
                 type="button"
                 onClick={downloadCompiledAppBinary}
                 className="inline-flex items-center gap-1 font-mono text-brand hover:underline"
               >
                 <Download className="h-3 w-3" aria-hidden="true" />
-                Download .bin
+                App only .bin (0x10000)
               </button>
+              </div>
             )}
           </div>
 
