@@ -6,25 +6,38 @@ const layout = [
   ["bootloader.bin", 0x1000, 24976],
   ["partitions.bin", 0x8000, 3072],
   ["boot_app0.bin", 0xe000, 8192],
-  ["flux_gpio.ino.bin", 0x10000, 298336],
 ] as const;
 
 export async function browserGpioBuild(source: string, signal: AbortSignal) {
   const instructions = compileGpio(source);
-  const response = await fetch("/firmware/gpio-v1/base.bin", {signal, cache: "force-cache"});
-  if (!response.ok) throw Error("Could not load the GPIO runtime. Retry when online.");
+  return packageRuntime("gpio-v1", baseHash, instructions, 304, signal);
+}
+
+export async function packageCpp(bytes: Uint8Array, signal: AbortSignal) {
+  if (!bytes.length || bytes.length > 32768) throw Error("Invalid sketch size.");
+  const payload = new Uint8Array(4 + bytes.length);
+  new DataView(payload.buffer).setUint16(0, bytes.length, true);
+  payload.set(bytes, 4);
+  return packageRuntime("wasm-v1", "1a48e14ea19bd1e8aeb7dafcaf6797a1657111551d31ac9a21f0637e57f1c2e6", payload, 38081 + 12, signal);
+}
+
+async function packageRuntime(version: string, hash: string, instructions: Uint8Array, offset: number, signal: AbortSignal) {
+  const response = await fetch(`/firmware/${version}/base.bin`, {signal, cache: "force-cache"});
+  if (!response.ok) throw Error("Could not load the board runtime. Retry when online.");
   const image = new Uint8Array(await response.arrayBuffer());
-  if (await digest(image) !== baseHash) throw Error("Invalid GPIO runtime. Reload FLUX before retrying.");
+  if (await digest(image) !== hash) throw Error("Invalid board runtime. Reload FLUX before retrying.");
 
   // The pinned app contains a zero-filled instruction area in the first data segment.
   // Update ESP image XOR checksum and appended SHA-256 after inserting the program.
   const app = image.subarray(0x10000);
-  app.set(instructions, 288 + 16);
+  app.set(instructions, offset);
   const checksum = app.length - 33;
   for (const byte of instructions) app[checksum] = app[checksum]! ^ byte;
   app.set(new Uint8Array(await crypto.subtle.digest("SHA-256", app.subarray(0, checksum+1))), checksum+1);
 
-  return Promise.all(layout.map(async ([name, address, bytes]) => {
+  const name = version === "gpio-v1" ? "flux_gpio.ino.bin" : "flux_wasm.ino.bin";
+  const segments = [...layout, [name, 0x10000, app.length] as const];
+  return Promise.all(segments.map(async ([name, address, bytes]) => {
     const data = image.slice(address, address+bytes);
     let raw = "";
     for (let i = 0; i < bytes; i += 8192) raw += String.fromCharCode(...data.subarray(i,i+8192));
