@@ -52,6 +52,7 @@ import type {
   SketchFileEntry,
 } from "@/types/database";
 
+import { browserBlink, runGpioWorker } from "@/lib/browser-build";
 import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
 
 interface FirmwareStudioWorkspaceProps {
@@ -134,12 +135,12 @@ export function FirmwareStudioWorkspace({
 
   const examples = useMemo(
     () =>
-      getBuiltinSketchExamples({
+      [...getBuiltinSketchExamples({
         brokerHost,
         brokerPort,
         deviceId: selectedDevice?.id,
         mqttUsername: selectedDevice?.mqtt_username,
-      }),
+      }), browserBlink],
     [brokerHost, brokerPort, selectedDevice?.id, selectedDevice?.mqtt_username]
   );
 
@@ -281,9 +282,9 @@ export function FirmwareStudioWorkspace({
     setDirty(true);
   }
 
-  async function runCloudCompile() {
+  async function runCompile(browser = false) {
     if (isBusy) return;
-    if (quota && !quota.available) {
+    if (!browser && quota && !quota.available) {
       setBannerError(quota.blockedReason || CLOUD_BUILD_LIMIT_REACHED_MESSAGE);
       setBinaryFallbackOpen(true);
       return;
@@ -296,12 +297,53 @@ export function FirmwareStudioWorkspace({
     setBuildStatus("compiling");
     setBuildProgress(12);
     setStored(null);
-    setCompilerLogs(["[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
+    setCompilerLogs([browser ? "Building GPIO firmware in this browser…" : "[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
 
     const ctrl = new AbortController();
     compileAbortRef.current = ctrl;
 
+    const acceptBuild = async (
+      art: Pick<BuildArtifact, "snapshotId" | "segments">,
+      metrics: Pick<BuildArtifact, "activeCpuMs" | "totalBinaryBytes" | "wallMs">
+    ) => {
+      await verifySegments(art.segments);
+      const artifact = {
+        fingerprint: await fingerprint(boardFqbn, files),
+        snapshotId: art.snapshotId,
+        segments: art.segments,
+        totalBinaryBytes: metrics.totalBinaryBytes,
+        wallMs: metrics.wallMs,
+        activeCpuMs: metrics.activeCpuMs,
+      };
+      ctrl.signal.throwIfAborted();
+      if (token !== generation.current) {
+        setBuildStatus("idle");
+        setBannerError("Sketch changed during compilation. Build discarded.");
+        return;
+      }
+      setStored({revision, artifact, restored: false});
+      void localBuild(scope, artifact).catch(() => setBannerError("Could not save this build locally. Download it before leaving."));
+      setBuildStatus("succeeded");
+      setBuildProgress(100);
+      setBannerOk(
+        `Compiled cleanly in ${(metrics.wallMs / 1000).toFixed(1)}s. Click Flash USB to write this binary to your ESP32.`
+      );
+    };
+
     try {
+      if (browser) {
+        if (files.length !== 1 || !files[0]?.name.toLowerCase().endsWith(".ino")) {
+          throw new Error("Browser GPIO needs one .ino file. Try Browser Blink or use Cloud Compile for multi-file sketches.");
+        }
+        const started = performance.now();
+        const segments = await runGpioWorker(files[0].content, ctrl.signal);
+        await acceptBuild({snapshotId:"browser-gpio-v1", segments}, {
+          wallMs: performance.now() - started,
+          activeCpuMs: 0,
+          totalBinaryBytes: segments.reduce((total, part) => total + part.bytes, 0),
+        });
+        return;
+      }
       const res = await fetch(`/api/v1/projects/${projectId}/firmware/compile`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -363,27 +405,7 @@ export function FirmwareStudioWorkspace({
                 activeCpuMs: number;
                 totalBinaryBytes: number;
               };
-              await verifySegments(art.segments);
-              const artifact = {
-                fingerprint: await fingerprint(boardFqbn, files),
-                snapshotId: art.snapshotId,
-                segments: art.segments,
-                totalBinaryBytes: metrics.totalBinaryBytes,
-                wallMs: metrics.wallMs,
-                activeCpuMs: metrics.activeCpuMs,
-              };
-              if (token !== generation.current) {
-                setBuildStatus("idle");
-                setBannerError("Sketch changed during compilation. Build discarded.");
-                return;
-              }
-              setStored({revision, artifact, restored: false});
-              void localBuild(scope, artifact).catch(() => setBannerError("Could not save this build locally. Download it before leaving."));
-              setBuildStatus("succeeded");
-              setBuildProgress(100);
-              setBannerOk(
-                `Compiled cleanly in ${(metrics.wallMs / 1000).toFixed(1)}s. Click Flash USB to write this binary to your ESP32.`
-              );
+              await acceptBuild(art, metrics);
             } else {
               const errText =
                 typeof evt.error === "string" ? evt.error : "Compilation failed.";
@@ -399,9 +421,9 @@ export function FirmwareStudioWorkspace({
     } catch (err) {
       if (ctrl.signal.aborted) {
         setBuildStatus("cancelled");
-        setCompilerLogs((prev) => [...prev, "[FLUX Cloud] Build cancelled."]);
+        setCompilerLogs((prev) => [...prev, "Build cancelled."]);
       } else {
-        const msg = err instanceof Error ? err.message : "Cloud compile request failed.";
+        const msg = err instanceof Error ? err.message : "Build failed.";
         setBuildStatus("failed");
         setBuildProgress(100);
         setBannerError(msg);
@@ -412,7 +434,7 @@ export function FirmwareStudioWorkspace({
     }
   }
 
-  function cancelCloudCompile() {
+  function cancelCompile() {
     compileAbortRef.current?.abort();
   }
 
@@ -945,19 +967,22 @@ export function FirmwareStudioWorkspace({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" size="sm" disabled={isBusy} onClick={() => void runCompile(true)}>
+                Build GPIO in Browser
+              </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="secondary"
                 disabled={isBusy || cloudCompileBlocked}
-                onClick={() => void runCloudCompile()}
+                onClick={() => void runCompile()}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                {buildStatus === "compiling" ? "Compiling..." : "Compile"}
+                Cloud Compile
               </Button>
 
               {buildStatus === "compiling" && (
-                <Button type="button" size="sm" variant="destructive" onClick={cancelCloudCompile}>
+                <Button type="button" size="sm" variant="destructive" onClick={cancelCompile}>
                   <Square className="h-3.5 w-3.5" aria-hidden="true" />
                   Cancel
                 </Button>
@@ -998,10 +1023,15 @@ export function FirmwareStudioWorkspace({
           {/* Security reminder on custom sketches */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-3 py-1.5 text-[11px] text-secondary">
             <span>
-              Cloud builds run in an offline, isolated sandbox. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
+              <button type="button" className="text-brand underline" disabled={isBusy}
+                onClick={() => {
+                  if (!dirty || window.confirm("Replace unsaved changes with the Blink example?")) loadExample(browserBlink.id);
+                }}>Try Browser Blink</button>
+              {" "}for one .ino with output pins, delays and serial prints. Use Cloud Compile for libraries and full C++. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
             </span>
             {compiledArtifact && (
               <div className="flex flex-wrap items-center gap-3">
+              <span>{compiledArtifact.snapshotId === "browser-gpio-v1" ? "Browser GPIO" : "Cloud build"}</span>
               {stored?.restored && <span role="status">Restored local build · {compiledArtifact.snapshotId.slice(-8)}</span>}
               <button type="button" className="text-brand hover:underline" onClick={downloadPackage}>Full flash ZIP</button>
               <button type="button" onClick={async () => {
@@ -1410,7 +1440,7 @@ export function FirmwareStudioWorkspace({
                   </pre>
                 ) : (
                   <p>
-                    Click <strong>Compile</strong> to build your ESP32 sketch in the cloud sandbox, then <strong>Flash USB</strong> to write it directly over Web Serial.
+                    Choose a build option, then use <strong>Flash USB</strong> to write verified firmware to your ESP32.
                   </p>
                 )}
 

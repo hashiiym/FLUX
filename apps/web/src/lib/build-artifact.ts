@@ -9,7 +9,7 @@ export interface BuildArtifact {
   activeCpuMs: number;
 }
 
-async function digest(bytes: Uint8Array<ArrayBuffer>) {
+export async function digest(bytes: Uint8Array<ArrayBuffer>) {
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
 }
