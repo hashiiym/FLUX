@@ -52,11 +52,10 @@ import type {
   SketchFileEntry,
 } from "@/types/database";
 
-import { fingerprint, localBuild, packageBuild, simulationImage, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
+import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
 
 interface FirmwareStudioWorkspaceProps {
   accountId: string;
-  allowLocal: boolean;
   projectId: string;
   devices: DeviceRow[];
   initialSketches: FirmwareSketchRow[];
@@ -108,7 +107,6 @@ function highlightCppLine(line: string): React.ReactNode {
 
 export function FirmwareStudioWorkspace({
   accountId,
-  allowLocal,
   projectId,
   devices,
   initialSketches,
@@ -283,41 +281,9 @@ export function FirmwareStudioWorkspace({
     setDirty(true);
   }
 
-  const [command, setCommand] = useState("");
-  const [useLocal, setUseLocal] = useState(allowLocal);
-  const local = allowLocal && useLocal;
-
-  function submitCommand(event: React.FormEvent) {
-    event.preventDefault();
-    const cmd = command.trim().toLowerCase().replace(/^flux\s+/, "");
-    setCommand("");
-    const print = (line: string) => setCompilerLogs(prev => [...prev.slice(-395), line]);
-    switch (cmd) {
-      case "clear": setCompilerLogs([]); break;
-      case "help": print("compile · upload · image · status · monitor · cancel · clear · help"); break;
-      case "status":
-        print(`ESP32-WROOM · ${local ? "Local CLI" : "Vercel Sandbox"} · ${isBusy ? buildStatus : compiledArtifact ? "Ready to flash ("+compiledArtifact.snapshotId+")" : "No matching build"} · Serial ${serialRunning ? "open" : "closed"}`);
-        break;
-      case "compile": if (isBusy) print("Wait for the current operation."); else void runCompile(); break;
-      case "cancel": if (buildStatus === "compiling") cancelCompile(); else print("No active compilation."); break;
-      case "image":
-        if (!isBusy && compiledArtifact) void downloadSimulationImage();
-        else print("Compile the current sketch before exporting an emulator image.");
-        break;
-      case "upload":
-        if (isBusy || !compiledArtifact) print("Compile the current sketch before uploading.");
-        else setFlashConfirmOpen(true);
-        break;
-      case "monitor":
-        if (!isBusy) { setBottomTab("serial"); if (!serialRunning) void toggleSerialMonitor(); }
-        break;
-      default: print("Unknown command. Type help to list FLUX commands.");
-    }
-  }
-
-  async function runCompile() {
+  async function runCloudCompile() {
     if (isBusy) return;
-    if (!local && quota && !quota.available) {
+    if (quota && !quota.available) {
       setBannerError(quota.blockedReason || CLOUD_BUILD_LIMIT_REACHED_MESSAGE);
       setBinaryFallbackOpen(true);
       return;
@@ -325,21 +291,20 @@ export function FirmwareStudioWorkspace({
 
     setBannerError(null);
     setBannerOk(null);
-    if (local && !window.confirm("Compile this sketch on your computer using Arduino CLI? Only compile source and libraries you trust. No cloud fallback will run.")) return;
     setBottomTab("output");
     const token = ++generation.current;
     setBuildStatus("compiling");
     setBuildProgress(12);
     setStored(null);
-    setCompilerLogs([local ? "[Local] Compiling ESP32-WROOM on this computer with Arduino CLI…" : "[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
+    setCompilerLogs(["[FLUX Cloud] Submitting sketch to isolated compiler sandbox..."]);
 
     const ctrl = new AbortController();
     compileAbortRef.current = ctrl;
 
     try {
-      const res = await fetch(`/api/v1/projects/${projectId}/firmware/${local ? "local" : "compile"}`, {
+      const res = await fetch(`/api/v1/projects/${projectId}/firmware/compile`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Flux-Build": local ? "local" : "cloud" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ boardFqbn, files }),
         signal: ctrl.signal,
       });
@@ -347,7 +312,7 @@ export function FirmwareStudioWorkspace({
       if (!res.ok) {
         const json = await res.json().catch(() => null);
         const msg =
-          json?.error?.message || `Compilation failed (HTTP ${res.status}).`;
+          json?.error?.message || `Cloud compilation failed (HTTP ${res.status}).`;
         setBuildStatus("failed");
         setBuildProgress(100);
         setBannerError(msg);
@@ -367,7 +332,6 @@ export function FirmwareStudioWorkspace({
       const decoder = new TextDecoder();
       let buf = "";
 
-      let finished = false;
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -389,7 +353,6 @@ export function FirmwareStudioWorkspace({
             setCompilerLogs((prev) => [...prev.slice(-400), evt.line as string]);
             setBuildProgress((p) => (p < 88 ? p + 3 : p));
           } else if (evt.type === "result") {
-            finished = true;
             if (evt.success === true && evt.artifact && evt.metrics) {
               const art = evt.artifact as {
                 snapshotId: string;
@@ -432,14 +395,13 @@ export function FirmwareStudioWorkspace({
           }
         }
       }
-      if (!finished) throw new Error("Build stream ended without a result.");
-      if (!local) void loadQuota();
+      void loadQuota();
     } catch (err) {
       if (ctrl.signal.aborted) {
         setBuildStatus("cancelled");
-        setCompilerLogs((prev) => [...prev, "Build cancelled."]);
+        setCompilerLogs((prev) => [...prev, "[FLUX Cloud] Build cancelled."]);
       } else {
-        const msg = err instanceof Error ? err.message : "Compile request failed.";
+        const msg = err instanceof Error ? err.message : "Cloud compile request failed.";
         setBuildStatus("failed");
         setBuildProgress(100);
         setBannerError(msg);
@@ -450,7 +412,7 @@ export function FirmwareStudioWorkspace({
     }
   }
 
-  function cancelCompile() {
+  function cancelCloudCompile() {
     compileAbortRef.current?.abort();
   }
 
@@ -638,21 +600,6 @@ export function FirmwareStudioWorkspace({
     URL.revokeObjectURL(url);
   }
 
-  async function downloadSimulationImage() {
-    if (!compiledArtifact) return;
-    try {
-      const image = await simulationImage(compiledArtifact.segments);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([image], {type:"application/octet-stream"}));
-      link.download = "flux-esp32-simulation.bin";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      setBannerOk("Simulation image exported. Load it in an ESP32 emulator at offset 0. Use Flash USB for real hardware to preserve provisioning data.");
-    } catch {
-      setBannerError("Simulation image failed verification. Recompile the sketch.");
-    }
-  }
-
   async function downloadPackage() {
     if (!compiledArtifact) return;
     try {
@@ -724,7 +671,7 @@ export function FirmwareStudioWorkspace({
     setBannerOk("Updated secrets.h placeholder template for local export.");
   }
 
-  const cloudCompileBlocked = !local && Boolean(quota && !quota.available);
+  const cloudCompileBlocked = Boolean(quota && !quota.available);
 
   return (
     <div className="space-y-4">
@@ -987,15 +934,7 @@ export function FirmwareStudioWorkspace({
                 <option value="esp32:esp32:esp32">ESP32-WROOM (esp32:esp32:esp32)</option>
               </select>
 
-              {allowLocal && (
-                <select aria-label="Compiler" value={local ? "local" : "cloud"} disabled={isBusy}
-                  onChange={e => setUseLocal(e.target.value === "local")}
-                  className="h-8 rounded border border-border bg-background px-2 text-xs">
-                  <option value="local">Local · Arduino CLI</option>
-                  <option value="cloud">Cloud · Sandbox</option>
-                </select>
-              )}
-              {!local && quota && (
+              {quota && (
                 <span
                   className="hidden lg:inline font-mono text-[11px] text-muted"
                   title="Cloud compile daily and monthly usage"
@@ -1011,14 +950,14 @@ export function FirmwareStudioWorkspace({
                 size="sm"
                 variant="secondary"
                 disabled={isBusy || cloudCompileBlocked}
-                onClick={() => void runCompile()}
+                onClick={() => void runCloudCompile()}
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 {buildStatus === "compiling" ? "Compiling..." : "Compile"}
               </Button>
 
               {buildStatus === "compiling" && (
-                <Button type="button" size="sm" variant="destructive" onClick={cancelCompile}>
+                <Button type="button" size="sm" variant="destructive" onClick={cancelCloudCompile}>
                   <Square className="h-3.5 w-3.5" aria-hidden="true" />
                   Cancel
                 </Button>
@@ -1059,11 +998,10 @@ export function FirmwareStudioWorkspace({
           {/* Security reminder on custom sketches */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/60 px-3 py-1.5 text-[11px] text-secondary">
             <span>
-              {local ? "Local build · Arduino CLI on this computer. Compile only trusted sketches." : "Cloud builds use Vercel Sandbox."} Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
+              Cloud builds run in an offline, isolated sandbox. Wi-Fi &amp; MQTT secrets are excluded from builds — provision compatible firmware locally in <strong>Quick Setup</strong> over USB.
             </span>
             {compiledArtifact && (
               <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className="text-brand hover:underline" onClick={downloadSimulationImage}>Simulation image</button>
               {stored?.restored && <span role="status">Restored local build · {compiledArtifact.snapshotId.slice(-8)}</span>}
               <button type="button" className="text-brand hover:underline" onClick={downloadPackage}>Full flash ZIP</button>
               <button type="button" onClick={async () => {
@@ -1351,7 +1289,7 @@ export function FirmwareStudioWorkspace({
                       : "text-secondary hover:text-foreground"
                   )}
                 >
-                  FLUX Terminal
+                  Output
                   {buildStatus !== "idle" && (
                     <Badge
                       variant={
@@ -1465,7 +1403,6 @@ export function FirmwareStudioWorkspace({
             )}
 
             {bottomTab === "output" ? (
-              <>
               <div style={{ height: `${bottomHeight}px` }} className="overflow-auto p-3 font-mono text-[11px] leading-relaxed text-secondary">
                 {compilerLogs.length > 0 ? (
                   <pre ref={outputRef} className="whitespace-pre-wrap break-words">
@@ -1473,7 +1410,7 @@ export function FirmwareStudioWorkspace({
                   </pre>
                 ) : (
                   <p>
-                    Type <strong>compile</strong> to build with {local ? "Arduino CLI" : "Vercel Sandbox"}, then <strong>upload</strong> to confirm USB flashing. Type <strong>help</strong> for commands.
+                    Click <strong>Compile</strong> to build your ESP32 sketch in the cloud sandbox, then <strong>Flash USB</strong> to write it directly over Web Serial.
                   </p>
                 )}
 
@@ -1494,13 +1431,6 @@ export function FirmwareStudioWorkspace({
                   </div>
                 )}
               </div>
-              <form onSubmit={submitCommand} className="flex items-center gap-2 border-t border-border p-2 font-mono text-xs">
-                <span className="text-brand">{local ? "local" : "cloud"} $</span>
-                <Input value={command} onChange={e=>setCommand(e.target.value)} autoComplete="off" spellCheck={false}
-                  aria-label="FLUX command" placeholder="compile, upload, status, monitor, help" className="h-8 min-w-0 flex-1 text-xs" />
-                <Button type="submit" size="sm" variant="secondary" disabled={!command.trim()}>Run</Button>
-              </form>
-              </>
             ) : (
               <div>
                 <pre

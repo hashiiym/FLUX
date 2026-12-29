@@ -73,13 +73,12 @@ export default async function ProjectFirmwarePage({
         <div className="mt-2">
           <h1 className="font-display text-2xl font-bold tracking-tight">Firmware Studio</h1>
           <p className="mt-1 text-sm text-secondary">
-            Set up ready-made firmware over USB or compile and flash custom Arduino sketches with FLUX Terminal.
+            Set up ready-made firmware over USB or compile and flash custom Arduino sketches in the cloud.
           </p>
         </div>
       </div>
 
       <FirmwareStudioWorkspace
-        allowLocal={process.env.NODE_ENV === "development" && !process.env.VERCEL && process.env.FLUX_LOCAL_COMPILE === "1"}
         accountId={user.id}
         projectId={id}
         devices={devices}
