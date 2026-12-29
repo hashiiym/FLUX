@@ -10,6 +10,8 @@ if not exist "node_modules\fflate\package.json" (
 )
 node -e "require('net').createServer().once('error',()=>process.exit(1)).listen(3001,'127.0.0.1',function(){this.close()})"
 if errorlevel 1 (echo Port 3001 is occupied. Close the other server and retry. & goto failed)
+set "FLUX_LOCAL_COMPILE=1"
+where arduino-cli >nul 2>&1 || echo Local builds require Arduino CLI on PATH. See docs/LOCAL_TERMINAL.md
 echo Starting FLUX at http://127.0.0.1:3001 - keep this window open.
 start "" /b node -e "let n=0;async function check(){try{const r=await fetch('http://127.0.0.1:3001/');if(r.ok){require('child_process').exec('start http://127.0.0.1:3001/');return}}catch{}if(++n<120)setTimeout(check,1000)}check()"
 call npm run dev -- --hostname 127.0.0.1 --port 3001
