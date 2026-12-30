@@ -1,9 +1,10 @@
 #pragma once
 using byte = unsigned char;
-using uint8_t = unsigned char;
-using uint16_t = unsigned short;
-using uint32_t = unsigned;
-using int32_t = int;
+#include <stdint.h>
+#include <stddef.h>
+using boolean = bool;
+extern "C" unsigned flux_net(unsigned,unsigned,unsigned);
+inline int analogRead(unsigned pin) { return flux_net(6,pin,0); }
 constexpr int INPUT=0, OUTPUT=1, LOW=0, HIGH=1;
 extern "C" unsigned flux_io(unsigned, unsigned, unsigned);
 inline void pinMode(unsigned pin, unsigned mode) { flux_io(1,pin,mode); }

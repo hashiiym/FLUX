@@ -56,7 +56,7 @@ import { browserBlink, runGpioWorker } from "@/lib/browser-build";
 import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
 
 import { LibraryManager } from "./library-manager";
-import { buildCpp, cppBlink, type Header } from "@/lib/cpp-build";
+import { buildCpp, cppBlink, cppTelemetry, splitProject, type Header } from "@/lib/cpp-build";
 
 interface FirmwareStudioWorkspaceProps {
   cppEnabled: boolean;
@@ -144,7 +144,7 @@ export function FirmwareStudioWorkspace({
         brokerPort,
         deviceId: selectedDevice?.id,
         mqttUsername: selectedDevice?.mqtt_username,
-      }), browserBlink, ...(cppEnabled ? [cppBlink] : [])],
+      }), browserBlink, ...(cppEnabled ? [cppBlink, cppTelemetry] : [])],
     [cppEnabled, brokerHost, brokerPort, selectedDevice?.id, selectedDevice?.mqtt_username]
   );
 
@@ -181,7 +181,7 @@ export function FirmwareStudioWorkspace({
   const [compilerLogs, setCompilerLogs] = useState<string[]>([]);
   const [headers, setHeaders] = useState<Header[]>([]);
   const libKey = headers.map(h => h.name).sort().join(",");
-  const cppSnapshot = "browser-cpp-v1.0.0/" + libKey;
+  const cppSnapshot = "browser-cpp-v2.0.0/" + libKey;
   const scope = accountId + "/" + projectId;
   const revision = useMemo(() => ({ files, boardFqbn, scope, cppSnapshot }), [files, boardFqbn, scope, cppSnapshot]);
   const [stored, setStored] = useState<{ revision: typeof revision; artifact: BuildArtifact; restored: boolean } | null>(null);
@@ -340,14 +340,14 @@ export function FirmwareStudioWorkspace({
 
     try {
       if (browser) {
-        if (files.length !== 1 || !files[0]?.name.toLowerCase().endsWith(".ino")) {
-          if (browser === "cpp") throw Error("Browser C++ needs a single .ino file.");
-          throw new Error("Browser GPIO needs one .ino file. Try Browser Blink or use Cloud Compile for multi-file sketches.");
-        }
         const started = performance.now();
-        const segments = browser === "cpp"
-          ? await buildCpp(files[0].content, headers, ctrl.signal)
-          : await runGpioWorker(files[0].content, ctrl.signal);
+        const project = browser === "cpp" ? splitProject(files, headers) : null;
+        if (!project && (files.length !== 1 || !files[0]?.name.toLowerCase().endsWith(".ino"))) {
+          throw Error("Browser GPIO needs one .ino file. Use Browser C++ for multi-file sketches.");
+        }
+        const segments = project
+          ? await buildCpp(project.source, project.headers, ctrl.signal)
+          : await runGpioWorker(files[0]!.content, ctrl.signal);
         setCompilerLogs(prev => [...prev, "Firmware packaged. Verifying four flash segments…"]);
         await acceptBuild({snapshotId: browser === "cpp" ? cppSnapshot : "browser-gpio-v1", segments}, {
           wallMs: performance.now() - started,
@@ -1040,15 +1040,25 @@ export function FirmwareStudioWorkspace({
               <button type="button" className="mr-2 text-brand underline" disabled={isBusy} onClick={() => {
                 if (!dirty || window.confirm("Replace unsaved changes with C++ Blink?")) loadExample(cppBlink.id);
               }}>Try C++ Blink</button>
-              Beta · Classic ESP32-WROOM · One .ino · 28 MB first download · GPIO, millis, delay and Serial at 115200.
-              Wi-Fi, MQTT and external Arduino libraries require Cloud Compile.
+              <button type="button" className="mr-2 text-brand underline" disabled={isBusy} onClick={() => {
+                if (!dirty || window.confirm("Replace unsaved changes with Wi-Fi telemetry?")) loadExample(cppTelemetry.id);
+              }}>Try Wi-Fi telemetry</button>
+              ESP32-WROOM beta · 28 MB first download · One .ino plus portable C/C++ files.
+              For FLUX MQTT, flash here and use Configure Device Over USB in Quick Setup. Skip the firmware flash there.
+              Keep passwords out of sketch files.
             </div>
-            <LibraryManager account={accountId} headers={headers} update={setHeaders} busy={isBusy} include={name => {
+            <LibraryManager account={accountId} headers={headers} update={setHeaders} busy={isBusy} importSources={sources => {
+              const next = [...files, ...sources];
+              if (next.length > 12) throw Error("A project can have up to 12 files.");
+              splitProject(next, headers);
+              commitFilesChange(next);
+            }} include={name => {
               const line = "#include <" + name + ">";
-              if (!files[0]?.name.endsWith(".ino")) return setBannerError("Open a .ino sketch first.");
-              if (!files[0].content.includes(line)) commitFilesChange(files.map((file, i) =>
-                i ? file : {...file, content: line + "\n" + file.content}));
-              setActiveFileIdx(0);
+              const main = files.findIndex(f => /\.ino$/i.test(f.name));
+              if (main < 0) return setBannerError("Open a .ino sketch first.");
+              if (!files[main]!.content.includes(line)) commitFilesChange(files.map((file, i) =>
+                i !== main ? file : {...file, content: line + "\n" + file.content}));
+              setActiveFileIdx(main);
             }} />
           </>}
           {/* Security reminder on custom sketches */}

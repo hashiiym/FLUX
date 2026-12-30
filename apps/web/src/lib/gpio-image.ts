@@ -13,18 +13,23 @@ export async function browserGpioBuild(source: string, signal: AbortSignal) {
   return packageRuntime("gpio-v1", baseHash, instructions, 304, signal);
 }
 
-export async function packageCpp(bytes: Uint8Array, signal: AbortSignal) {
+export async function packageCpp(bytes: Uint8Array, signal: AbortSignal, network = false) {
   if (!bytes.length || bytes.length > 32768) throw Error("Invalid sketch size.");
   const payload = new Uint8Array(4 + bytes.length);
   new DataView(payload.buffer).setUint16(0, bytes.length, true);
   payload.set(bytes, 4);
+  if (network) return packageRuntime("wasm-v2", "94261a749cb258d8c601dcf5394205bc2d87d3b709a1b1c7cc6b8b67042f398a", payload, 86784 + 12, signal);
   return packageRuntime("wasm-v1", "1a48e14ea19bd1e8aeb7dafcaf6797a1657111551d31ac9a21f0637e57f1c2e6", payload, 38081 + 12, signal);
 }
 
 async function packageRuntime(version: string, hash: string, instructions: Uint8Array, offset: number, signal: AbortSignal) {
-  const response = await fetch(`/firmware/${version}/base.bin`, {signal, cache: "force-cache"});
-  if (!response.ok) throw Error("Could not load the board runtime. Retry when online.");
-  const image = new Uint8Array(await response.arrayBuffer());
+  const parts = version === "wasm-v2" ? ["base-0.bin","base-1.bin","base-2.bin"] : ["base.bin"];
+  const buffers = await Promise.all(parts.map(async part => {
+    const response = await fetch(`/firmware/${version}/${part}`, {signal, cache: "force-cache"});
+    if (!response.ok) throw Error("Could not load the board runtime. Retry when online.");
+    return response.arrayBuffer();
+  }));
+  const image = new Uint8Array(await new Blob(buffers).arrayBuffer());
   if (await digest(image) !== hash) throw Error("Invalid board runtime. Reload FLUX before retrying.");
 
   // The pinned app contains a zero-filled instruction area in the first data segment.

@@ -34,3 +34,24 @@ it("blocks oversized programs and modified firmware", async () => {
   vi.stubGlobal("fetch", async () => new Response("damaged"));
   await expect(packageCpp(new Uint8Array(12), signal)).rejects.toThrow(/Invalid board/);
 });
+
+import {cppTelemetry, splitProject} from "./cpp-build";
+
+it("accepts source libraries and rejects shadowed SDK files and duplicate filenames", () => {
+  const files = [...cppTelemetry.files,{name:"Scale.h",content:"int scale(int);"},{name:"Scale.cpp",content:"int scale(int n){return n*2;}"}];
+  expect(splitProject(files,[]).headers).toEqual(files.slice(1));
+  for (const name of ["WiFi.h","scale.h","../attack.h","Arduino.h","extra.ino"]) {
+    expect(() => splitProject([...files,{name,content:""}],[])).toThrow();
+  }
+});
+
+it("reassembles the pinned network runtime and patches its app segment", async () => {
+  vi.stubGlobal("fetch", async (url:string) => new Response(readFileSync("public"+url)));
+  const bytes = Uint8Array.of(0,97,115,109,1,0,0,0);
+  const files = await verifySegments(await packageCpp(bytes,new AbortController().signal,true));
+  const app = files["flux_wasm.ino.bin"]!;
+  const marker = Buffer.from(app).indexOf("FLUX_WASM_V2");
+  expect(marker).toBeGreaterThan(0);
+  expect(app.slice(marker+16,marker+24)).toEqual(bytes);
+  expect(new Uint8Array(await crypto.subtle.digest("SHA-256",app.slice(0,-32)))).toEqual(app.slice(-32));
+});
