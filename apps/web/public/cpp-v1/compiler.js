@@ -1,5 +1,5 @@
 // One disposable worker per build. Never execute the user's module on the page.
-self.onmessage = async ({data: {source, headers}}) => {
+self.onmessage = async ({data: {source, headers, native}}) => {
   try {
     const baseUrl = new URL("/clang-0.3.0/", self.location.href).href;
     importScripts(baseUrl + "clang-wasm-toolchain.global.js");
@@ -7,6 +7,7 @@ self.onmessage = async ({data: {source, headers}}) => {
     const t = await createToolchain({baseUrl});
     const r = t.runtime;
     const builtins = ["Arduino.h", "FluxClient.h", "WiFi.h"];
+    if (native) builtins.push("Wire.h", "SPI.h");
     for (const file of builtins) {
       const response = await fetch("/cpp-v1/" + file);
       if (!response.ok) throw Error("Cannot load " + file);
@@ -37,7 +38,7 @@ extern "C" void runSketch(){ loop(); }
         const object = "unit" + objects.length + ".o";
         const cpp = !input.endsWith(".c");
         await r.run(clang, r.log, "clang", "-cc1", "-triple", "wasm32-unknown-wasi",
-          "-DNDEBUG", "-DARDUINOJSON_ENABLE_STD_STREAM=0", "-DARDUINOJSON_ENABLE_STD_STRING=0",
+          ...(native ? ["-DFLUX_NATIVE=1"] : []), "-DNDEBUG", "-DARDUINOJSON_ENABLE_STD_STREAM=0", "-DARDUINOJSON_ENABLE_STD_STRING=0",
           "-emit-obj", "-Oz", "-I.", "-ffunction-sections", "-fdata-sections",
           ...(cpp ? ["-std=c++17", "-isystem", "include/c++/v1"] : ["-std=c11"]),
           "-isystem", "lib/clang/22/include", "-isystem", "include/wasm32-wasi",
@@ -55,7 +56,7 @@ extern "C" void runSketch(){ loop(); }
     if (bytes.length > 32768) throw Error("Program size " + bytes.length + " bytes exceeds the 32 KiB beta limit.");
     const compiled = await WebAssembly.compile(bytes);
     for (const item of WebAssembly.Module.imports(compiled)) {
-      if (item.module !== "env" || !["flux_io","flux_net"].includes(item.name) || item.kind !== "function")
+      if (item.module !== "env" || !["flux_io","flux_net"].includes(item.name) && !(native && item.name === "flux_hw") || item.kind !== "function")
         throw Error("Unsupported function in this beta: " + item.name);
     }
     const network = WebAssembly.Module.imports(compiled).some(item => item.name === "flux_net");
