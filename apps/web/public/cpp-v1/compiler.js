@@ -53,7 +53,8 @@ extern "C" void runSketch(){ loop(); }
     });
     if (error) throw Error(compilerDiagnostics(raw).join("\n").slice(0,3000) || error.message);
     const bytes = Uint8Array.from(r.memfs.getFileContents("sketch.wasm"));
-    if (bytes.length > 32768) throw Error("Program size " + bytes.length + " bytes exceeds the 32 KiB beta limit.");
+    if (native && bytes.length > 131072) throw Error("Native intermediate module exceeds 128 KiB.");
+    if (!native && bytes.length > 32768) throw Error("Program size " + bytes.length + " bytes exceeds the 32 KiB beta limit.");
     const compiled = await WebAssembly.compile(bytes);
     for (const item of WebAssembly.Module.imports(compiled)) {
       if (item.module !== "env" || !["flux_io","flux_net"].includes(item.name) && !(native && item.name === "flux_hw") || item.kind !== "function")

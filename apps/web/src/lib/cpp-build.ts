@@ -96,3 +96,34 @@ export function splitProject(files: Header[], installed: Header[]) {
   }
   return {source: main[0]!.content, headers};
 }
+
+export const nativeSensor = {
+  id: "native-sensor",
+  label: "Native sensor calibration",
+  description: "Build Native and open Serial at 115200. Uses a simulated reading so no sensor is required.",
+  files: [{name:"calibration.ino",content:`// Select Build Native. Expected output for 2048 is 1.650 V.
+template<class T>
+struct Calibration {
+  T gain;
+  T offset;
+  T apply(T reading) const { return reading * gain + offset; }
+};
+
+Calibration<float> scale = {3.3f / 4096.0f, 0.0f};
+volatile int sample = 2048;  // Simulated 12-bit reading
+unsigned long long count = 0;
+
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  float voltage = scale.apply(sample);
+  Serial.print(++count);
+  Serial.print(" | ");
+  Serial.print(voltage, 3);
+  Serial.println(" V");
+  delay(1000);
+}
+`}]
+};

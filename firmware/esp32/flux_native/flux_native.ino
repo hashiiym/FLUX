@@ -9,8 +9,8 @@ extern "C" void nativeSetup(uint32_t*);
 extern "C" void nativeLoop(uint32_t*);
 asm(".pushsection .text.flux_native,\"ax\"\n"
     ".balign 4\n.global nativeSetup\nnativeSetup:\n.space 4\n"
-    ".global nativeLoop\nnativeLoop:\n.space 32764\n.popsection\n");
-const uint8_t initial[17408] __attribute__((used)) = "FLUX_NATIVE_V1";
+    ".global nativeLoop\nnativeLoop:\n.space 131068\n.popsection\n");
+const uint8_t initial[17408] __attribute__((used)) = "FLUX_NATIVE_V2";
 uint32_t context[256];
 uint8_t* memory;
 uint64_t configured = 0;
@@ -19,6 +19,7 @@ uint64_t configured = 0;
   Serial.println(message);
   while (true) delay(1000);
 }
+#include "numeric.h"
 bool outputPin(uint32_t pin) {
   return pin == 2 || pin == 4 || pin == 5 || (pin >= 12 && pin <= 19) ||
          (pin >= 21 && pin <= 23) || (pin >= 25 && pin <= 27) || pin == 32 || pin == 33;
@@ -88,6 +89,9 @@ uint32_t networkIO(uint32_t op, uint32_t offset, uint32_t value) {
 }
 
 uint32_t peripherals(uint32_t op, uint32_t a, uint32_t b) {
+  if(op>=16 && op<=25) return Serial.print(bitsOf<double>(pairBits(a,b)),int(op-16));
+  if(op==26) return Serial.print((long long)pairBits(a,b));
+  if(op==27) return Serial.print((unsigned long long)pairBits(a,b));
   switch (op) {
     case 1: return Wire.begin();
     case 2: Wire.beginTransmission(a); return 0;
@@ -125,14 +129,15 @@ void setup() {
   if (!memory) stopSketch("Insufficient RAM");
   // Volatile reads keep the patch regions intact under optimization.
   const volatile uint8_t* src = initial;
-  if (src[0]!=0x46 || src[1]!=0x58 || src[2]!=1) stopSketch("Missing native sketch");
-  for (int i=16; i<1024; i++) ((uint8_t*)context)[i]=src[i];
+  if (src[0]!=0x46 || src[1]!=0x58 || src[2]!=2) stopSketch("Missing native sketch");
+  for (int i=20; i<1024; i++) ((uint8_t*)context)[i]=src[i];
   for (int i=0; i<16384; i++) memory[i]=src[1024+i];
   context[0]=(uint32_t)deviceIO;
   context[1]=(uint32_t)networkIO;
   context[2]=(uint32_t)accessData;
   context[3]=(uint32_t)peripherals;
-  Serial.println("FLUX Native v1");
+  context[4]=(uint32_t)numeric;
+  Serial.println("FLUX Native v2");
   nativeSetup(context);
 }
 
