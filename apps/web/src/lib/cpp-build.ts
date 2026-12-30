@@ -1,8 +1,9 @@
-import { packageCpp } from "./gpio-image";
+import { lowerXtensa } from "./xtensa";
+import { packageCpp, packageNative } from "./gpio-image";
 
 export type Header = {name: string; content: string};
 
-export async function buildCpp(source: string, headers: Header[], signal: AbortSignal) {
+export async function buildCpp(source: string, headers: Header[], signal: AbortSignal, native = false) {
   signal.throwIfAborted();
   if (new TextEncoder().encode(source).length > 65536) throw Error("Source exceeds 64 KiB.");
   const {bytes, network} = await new Promise<{bytes: Uint8Array; network: boolean}>((resolve, reject) => {
@@ -22,8 +23,12 @@ export async function buildCpp(source: string, headers: Header[], signal: AbortS
       stop();
       resolve(data);
     };
-    worker.postMessage({source, headers});
+    worker.postMessage({source, headers, native});
   });
+  if (native) {
+    const {code, data} = lowerXtensa(bytes);
+    return packageNative(code, data, signal);
+  }
   return packageCpp(bytes, signal, network);
 }
 

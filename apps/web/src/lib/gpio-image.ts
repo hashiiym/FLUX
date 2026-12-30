@@ -22,8 +22,13 @@ export async function packageCpp(bytes: Uint8Array, signal: AbortSignal, network
   return packageRuntime("wasm-v1", "1a48e14ea19bd1e8aeb7dafcaf6797a1657111551d31ac9a21f0637e57f1c2e6", payload, 38081 + 12, signal);
 }
 
-async function packageRuntime(version: string, hash: string, instructions: Uint8Array, offset: number, signal: AbortSignal) {
-  const parts = version === "wasm-v2" ? ["base-0.bin","base-1.bin","base-2.bin"] : ["base.bin"];
+export async function packageNative(code: Uint8Array, data: Uint8Array, signal: AbortSignal) {
+  if (!code.length || code.length>32768 || data.length!==17408) throw Error("Invalid native image size");
+  return packageRuntime("native-v1", "fb2c3d0f39815e01f4da008b86c2306ec154ca80bd5bca663cff3dac3e3db659", code, 0xe463c, signal, data);
+}
+
+async function packageRuntime(version: string, hash: string, instructions: Uint8Array, offset: number, signal: AbortSignal, initial?: Uint8Array) {
+  const parts = version === "wasm-v2" || version === "native-v1" ? ["base-0.bin","base-1.bin","base-2.bin"] : ["base.bin"];
   const buffers = await Promise.all(parts.map(async part => {
     const response = await fetch(`/firmware/${version}/${part}`, {signal, cache: "force-cache"});
     if (!response.ok) throw Error("Could not load the board runtime. Retry when online.");
@@ -32,15 +37,23 @@ async function packageRuntime(version: string, hash: string, instructions: Uint8
   const image = new Uint8Array(await new Blob(buffers).arrayBuffer());
   if (await digest(image) !== hash) throw Error("Invalid board runtime. Reload FLUX before retrying.");
 
-  // The pinned app contains a zero-filled instruction area in the first data segment.
-  // Update ESP image XOR checksum and appended SHA-256 after inserting the program.
+  // Both app segments contribute to the XOR. Replace the original marker
+  // bytes as well as zero padding before recomputing the appended digest.
   const app = image.subarray(0x10000);
-  app.set(instructions, offset);
   const checksum = app.length - 33;
-  for (const byte of instructions) app[checksum] = app[checksum]! ^ byte;
+  function patch(position: number, bytes: Uint8Array) {
+    let xor = app[checksum]!;
+    for (const b of bytes) {
+      xor ^= app[position]! ^ b;
+      app[position++] = b;
+    }
+    app[checksum] = xor;
+  }
+  patch(offset, instructions);
+  if (initial) patch(0x15508, initial);
   app.set(new Uint8Array(await crypto.subtle.digest("SHA-256", app.subarray(0, checksum+1))), checksum+1);
 
-  const name = version === "gpio-v1" ? "flux_gpio.ino.bin" : "flux_wasm.ino.bin";
+  const name = initial ? "flux_native.ino.bin" : version === "gpio-v1" ? "flux_gpio.ino.bin" : "flux_wasm.ino.bin";
   const segments = [...layout, [name, 0x10000, app.length] as const];
   return Promise.all(segments.map(async ([name, address, bytes]) => {
     const data = image.slice(address, address+bytes);

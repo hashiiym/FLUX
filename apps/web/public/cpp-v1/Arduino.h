@@ -28,3 +28,7 @@ struct FluxSerial {
   template<class T> void println(T value) { print(value); println(); }
 };
 inline FluxSerial Serial;
+#ifdef FLUX_NATIVE
+extern "C" unsigned flux_hw(unsigned,unsigned,unsigned);
+inline void analogWrite(unsigned pin,unsigned duty) { flux_hw(10,pin,duty); }
+#endif
