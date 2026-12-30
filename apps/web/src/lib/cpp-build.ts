@@ -5,7 +5,7 @@ export type Header = {name: string; content: string};
 export async function buildCpp(source: string, headers: Header[], signal: AbortSignal) {
   signal.throwIfAborted();
   if (new TextEncoder().encode(source).length > 65536) throw Error("Source exceeds 64 KiB.");
-  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+  const {bytes, network} = await new Promise<{bytes: Uint8Array; network: boolean}>((resolve, reject) => {
     const worker = new Worker("/cpp-v1/compiler.js");
     const stop = () => {
       clearTimeout(timer);
@@ -20,11 +20,11 @@ export async function buildCpp(source: string, headers: Header[], signal: AbortS
     worker.onmessage = ({data}) => {
       if (data.error) return fail(data.error);
       stop();
-      resolve(data.bytes);
+      resolve(data);
     };
     worker.postMessage({source, headers});
   });
-  return packageCpp(bytes, signal);
+  return packageCpp(bytes, signal, network);
 }
 
 export const cppBlink = {
@@ -51,3 +51,43 @@ void loop() {
 }
 `}]
 };
+
+export const cppTelemetry = {
+  id: "cpp-telemetry",
+  label: "FLUX Wi-Fi telemetry",
+  description: "Publish signal strength over MQTT with credentials stored over USB.",
+  files: [{name: "signal.ino", content: `#include <WiFi.h>
+#include <FluxClient.h>
+
+FluxClient flux;
+
+void setup() {
+  Serial.begin(115200);
+  if (!flux.begin()) Serial.println("Configure this board in Quick Setup");
+  // Optional dashboard command for a wired LED:
+  // flux.bindSwitch("led", 27);
+}
+
+void loop() {
+  // FLUX services Wi-Fi and MQTT between calls to loop().
+  if (flux.shouldPublishNow()) {
+    if (flux.publishSingle("rssi", WiFi.RSSI())) Serial.println("Published rssi");
+  }
+  delay(50);
+}
+`}]
+};
+
+export function splitProject(files: Header[], installed: Header[]) {
+  const main = files.filter(f => /\.ino$/i.test(f.name));
+  if (main.length !== 1) throw Error("Keep exactly one .ino in your browser project.");
+  const headers = [...installed, ...files.filter(file => file !== main[0])];
+  const seen = new Set(["arduino.h","fluxclient.h","wifi.h","sketch.cpp"]);
+  for (const {name} of headers) {
+    if (seen.has(name.toLowerCase()) || name.includes("..") || name.length > 64 ||
+      !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*\.(h|hpp|cpp|c)$/.test(name))
+      throw Error("Duplicate, reserved or unsupported library file: " + name);
+    seen.add(name.toLowerCase());
+  }
+  return {source: main[0]!.content, headers};
+}
