@@ -56,7 +56,7 @@ import { browserBlink, runGpioWorker } from "@/lib/browser-build";
 import { fingerprint, localBuild, packageBuild, verifySegments, type BuildArtifact } from "@/lib/build-artifact";
 
 import { LibraryManager } from "./library-manager";
-import { buildCpp, cppBlink, cppTelemetry, splitProject, type Header } from "@/lib/cpp-build";
+import { buildCpp, cppBlink, cppTelemetry, nativeSensor, splitProject, type Header } from "@/lib/cpp-build";
 
 interface FirmwareStudioWorkspaceProps {
   cppEnabled: boolean;
@@ -144,7 +144,7 @@ export function FirmwareStudioWorkspace({
         brokerPort,
         deviceId: selectedDevice?.id,
         mqttUsername: selectedDevice?.mqtt_username,
-      }), browserBlink, ...(cppEnabled ? [cppBlink, cppTelemetry] : [])],
+      }), browserBlink, ...(cppEnabled ? [cppBlink, cppTelemetry, nativeSensor] : [])],
     [cppEnabled, brokerHost, brokerPort, selectedDevice?.id, selectedDevice?.mqtt_username]
   );
 
@@ -182,7 +182,7 @@ export function FirmwareStudioWorkspace({
   const [headers, setHeaders] = useState<Header[]>([]);
   const libKey = headers.map(h => h.name).sort().join(",");
   const cppSnapshot = "browser-cpp-v2.0.0/" + libKey;
-  const nativeSnapshot = "browser-native-v1/" + libKey;
+  const nativeSnapshot = "browser-native-v2/" + libKey;
   const scope = accountId + "/" + projectId;
   const revision = useMemo(() => ({ files, boardFqbn, scope, cppSnapshot }), [files, boardFqbn, scope, cppSnapshot]);
   const [stored, setStored] = useState<{ revision: typeof revision; artifact: BuildArtifact; restored: boolean } | null>(null);
@@ -1046,12 +1046,15 @@ export function FirmwareStudioWorkspace({
                 if (!dirty || window.confirm("Replace unsaved changes with C++ Blink?")) loadExample(cppBlink.id);
               }}>Try C++ Blink</button>
               <button type="button" className="mr-2 text-brand underline" disabled={isBusy} onClick={() => {
+                if (!dirty || window.confirm("Replace unsaved changes with Native sensor calibration?")) loadExample(nativeSensor.id);
+              }}>Try native sensor calibration</button>
+              <button type="button" className="mr-2 text-brand underline" disabled={isBusy} onClick={() => {
                 if (!dirty || window.confirm("Replace unsaved changes with Wi-Fi telemetry?")) loadExample(cppTelemetry.id);
               }}>Try Wi-Fi telemetry</button>
               ESP32-WROOM beta · 28 MB first download · One .ino plus portable C/C++ files.
               For FLUX MQTT, flash here and use Configure Device Over USB in Quick Setup. Skip the firmware flash there.
               Keep passwords out of sketch files.
-              <p className="mt-1 text-secondary">Native alpha runs integer sketches directly on ESP32-WROOM. Includes basic Wire, SPI and PWM.
+              <p className="mt-1 text-secondary">Native alpha supports float, double, 64-bit integers and basic Wire, SPI and PWM on ESP32-WROOM.
                 Use Browser C++ for unsupported instructions. Only flash trusted code.</p>
             </div>
             <LibraryManager account={accountId} headers={headers} update={setHeaders} busy={isBusy} importSources={sources => {

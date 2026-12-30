@@ -23,12 +23,12 @@ export async function packageCpp(bytes: Uint8Array, signal: AbortSignal, network
 }
 
 export async function packageNative(code: Uint8Array, data: Uint8Array, signal: AbortSignal) {
-  if (!code.length || code.length>32768 || data.length!==17408) throw Error("Invalid native image size");
-  return packageRuntime("native-v1", "fb2c3d0f39815e01f4da008b86c2306ec154ca80bd5bca663cff3dac3e3db659", code, 0xe463c, signal, data);
+  if (!code.length || code.length>131072 || data.length!==17408) throw Error("Invalid native image size");
+  return packageRuntime("native-v2", "710804fab3beed0d071e29c0b9b436545416572b8ce7571469785edb129dfacd", code, 0xe67b0, signal, data);
 }
 
 async function packageRuntime(version: string, hash: string, instructions: Uint8Array, offset: number, signal: AbortSignal, initial?: Uint8Array) {
-  const parts = version === "wasm-v2" || version === "native-v1" ? ["base-0.bin","base-1.bin","base-2.bin"] : ["base.bin"];
+  const parts = version === "wasm-v2" || version === "native-v2" ? ["base-0.bin","base-1.bin","base-2.bin"] : ["base.bin"];
   const buffers = await Promise.all(parts.map(async part => {
     const response = await fetch(`/firmware/${version}/${part}`, {signal, cache: "force-cache"});
     if (!response.ok) throw Error("Could not load the board runtime. Retry when online.");
@@ -50,7 +50,7 @@ async function packageRuntime(version: string, hash: string, instructions: Uint8
     app[checksum] = xor;
   }
   patch(offset, instructions);
-  if (initial) patch(0x15508, initial);
+  if (initial) patch(0x155c7, initial);
   app.set(new Uint8Array(await crypto.subtle.digest("SHA-256", app.subarray(0, checksum+1))), checksum+1);
 
   const name = initial ? "flux_native.ino.bin" : version === "gpio-v1" ? "flux_gpio.ino.bin" : "flux_wasm.ino.bin";
